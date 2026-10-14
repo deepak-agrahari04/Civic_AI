@@ -1,0 +1,16 @@
+const express = require('express');
+const router = express.Router();
+const {
+  analyzeEvidence,
+  checkDuplicates,
+  generateComplaintDraft,
+  verifyResolutionEvidence,
+} = require('../controllers/aiController');
+const upload = require('../middleware/uploadMiddleware');
+
+router.post('/analyze', upload.single('image'), analyzeEvidence);
+router.post('/duplicate-check', checkDuplicates);
+router.post('/generate-complaint', generateComplaintDraft);
+router.post('/verify-resolution', verifyResolutionEvidence);
+
+module.exports = router;
