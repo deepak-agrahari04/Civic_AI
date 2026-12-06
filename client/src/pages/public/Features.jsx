@@ -1,74 +1,81 @@
 import React from 'react';
-import { Sparkles, MapPin, Search, Layers, RefreshCw, BarChart3, Bell, Shield } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Train } from 'lucide-react';
+import PageHeader from '../../components/PageHeader';
 
 export default function Features() {
   const featuresList = [
     {
-      title: 'Multimodal Input Pipeline',
-      desc: 'Seamlessly accepts photographs, recorded video, voice notes with live waveform, and typed descriptions.',
-      icon: Layers,
+      title: 'Multimodal reporting',
+      desc: 'Text, image, video and voice',
     },
     {
-      title: 'Intelligent AI Classification',
-      desc: 'Instantly identifies potholes, streetlights, garbage, water leaks, and signals with suggested confidence score.',
-      icon: Sparkles,
+      title: 'AI analysis',
+      desc: 'Category and severity estimates',
     },
     {
-      title: 'Duplicate & Proximity Engine',
-      desc: 'Leverages Haversine spatial calculations and token similarity to flag reports within 300m without auto-merging.',
-      icon: Search,
+      title: 'Related reports',
+      desc: 'Possible duplicates are flagged',
     },
     {
-      title: 'Interactive Leaflet Geospatial View',
-      desc: 'Full-featured map with drag-and-drop location pinning, reverse geocoding, and clustering.',
-      icon: MapPin,
+      title: 'Live timeline',
+      desc: 'Follow each stage',
     },
     {
-      title: 'Before/After Resolution Verification',
-      desc: 'Mandatory resolution photo evidence evaluated by AI advisory checks before sending verification to citizen.',
-      icon: RefreshCw,
+      title: 'Hotspot maps',
+      desc: 'Patterns in complaint data',
     },
     {
-      title: 'Hotspot & Spatial Clustering',
-      desc: 'Identifies recurring civic infrastructure failure density clusters to guide preventative municipal funding.',
-      icon: BarChart3,
-    },
-    {
-      title: 'Real-Time Notification Center',
-      desc: 'Automatic alerts at every status transition (assignment, work started, resolution evidence, closure).',
-      icon: Bell,
-    },
-    {
-      title: 'Government Integration Abstraction',
-      desc: 'Decoupled architecture ready to interface with municipal backends or prototype mock services.',
-      icon: Shield,
+      title: 'Resolution check',
+      desc: 'Advisory before and after review',
     },
   ];
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-12 space-y-12">
-      <div className="text-center space-y-3">
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900">
-          Platform Features & Capabilities
-        </h1>
-        <p className="text-slate-600 max-w-2xl mx-auto text-sm sm:text-base">
-          Engineered for high usability, deterministic accountability, and civic transparency.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        eyebrow="CIVICAI"
+        title="Features"
+        subtitle="Built for the full loop"
+        variant="civic"
+      />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {featuresList.map((f, idx) => {
-          const Icon = f.icon;
-          return (
-            <div key={idx} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">
-              <div className="w-9 h-9 rounded-xl bg-civic-50 text-civic-700 flex items-center justify-center">
-                <Icon className="w-5 h-5" />
-              </div>
-              <h3 className="font-bold text-slate-900 text-sm">{f.title}</h3>
-              <p className="text-xs text-slate-600 leading-relaxed">{f.desc}</p>
+      <div className="px-4 sm:px-0 space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {featuresList.map((f) => (
+            <div
+              key={f.title}
+              className="bg-white rounded-xl border border-slate-200 p-4 space-y-1 shadow-2xs"
+            >
+              <h2 className="font-bold text-sm text-slate-900">{f.title}</h2>
+              <p className="text-xs text-slate-500">{f.desc}</p>
             </div>
-          );
-        })}
+          ))}
+        </div>
+
+        {/* Preserved AI Travel Assistant Card (no login required) */}
+        <div className="bg-civic-50 rounded-2xl border-2 border-civic-200 p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-civic-700 text-white flex items-center justify-center">
+                <Train className="w-4 h-4" />
+              </div>
+              <h2 className="font-bold text-sm text-slate-900">AI Travel Assistant</h2>
+            </div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-civic-800 bg-civic-100 px-2 py-0.5 rounded-full">
+              No login
+            </span>
+          </div>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Get simple metro routes, train information, and station directions through an easy AI chatbot.
+          </p>
+          <Link
+            to="/travel"
+            className="w-full py-2.5 px-4 bg-civic-700 hover:bg-civic-800 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center active-press"
+          >
+            Start Travelling
+          </Link>
+        </div>
       </div>
     </div>
   );

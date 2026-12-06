@@ -3,6 +3,7 @@ const ComplaintHistory = require('../models/ComplaintHistory');
 const Notification = require('../models/Notification');
 const Department = require('../models/Department');
 const Authority = require('../models/Authority');
+const Category = require('../models/Category');
 const User = require('../models/User');
 const { govtService } = require('../services/governmentIntegrationService');
 const { verifyResolution } = require('../services/aiService');
@@ -37,15 +38,31 @@ exports.createComplaint = async (req, res, next) => {
     const lat = parseFloat(latitude) || 28.6139;
     const lng = parseFloat(longitude) || 77.2090;
 
-    // Resolve suggested department & default authority
+    // Resolve suggested department & default authority by category routing
     let departmentId = null;
     let authorityId = null;
 
-    const defaultAuthority = await Authority.findOne({ isActive: true });
-    if (defaultAuthority) {
-      authorityId = defaultAuthority._id;
-      const dept = await Department.findOne({ authority: defaultAuthority._id });
-      if (dept) departmentId = dept._id;
+    const matchedCategory = category
+      ? await Category.findOne({ name: { $regex: `^${category.trim()}$`, $options: 'i' } })
+      : null;
+
+    if (matchedCategory?.departmentCode) {
+      const matchedDept = await Department.findOne({ code: matchedCategory.departmentCode });
+      if (matchedDept) {
+        departmentId = matchedDept._id;
+        authorityId = matchedDept.authority;
+      }
+    }
+
+    if (!authorityId) {
+      const defaultAuthority = await Authority.findOne({ isActive: true });
+      if (defaultAuthority) {
+        authorityId = defaultAuthority._id;
+        if (!departmentId) {
+          const dept = await Department.findOne({ authority: defaultAuthority._id });
+          if (dept) departmentId = dept._id;
+        }
+      }
     }
 
     const complaintId = generateComplaintId();
@@ -124,44 +141,60 @@ exports.getComplaints = async (req, res, next) => {
       category,
       severity,
       search,
+      fromDate,
+      toDate,
       page = 1,
       limit = 20,
       sortBy = 'createdAt',
       order = 'desc',
     } = req.query;
 
-    const query = {};
+    const andConditions = [];
 
     // Role-based filtering
     if (req.user.role === 'citizen') {
-      query.citizenId = req.user._id;
+      andConditions.push({ citizenId: req.user._id });
     } else if (req.user.role === 'officer') {
-      // Officers see complaints assigned to them, or unassigned within their department/authority
       if (req.query.scope === 'assigned_to_me') {
-        query.officerId = req.user._id;
+        andConditions.push({ officerId: req.user._id });
       } else if (req.user.authority) {
-        query.$or = [{ authorityId: req.user.authority }, { officerId: req.user._id }];
+        andConditions.push({ $or: [{ authorityId: req.user.authority }, { officerId: req.user._id }] });
       }
     }
 
     if (status && status !== 'all') {
-      query.status = status;
+      andConditions.push({ status });
     }
     if (category && category !== 'all') {
-      query.category = category;
+      andConditions.push({ category });
     }
     if (severity && severity !== 'all') {
-      query.severity = severity;
+      andConditions.push({ severity });
+    }
+    if (fromDate || toDate) {
+      const dateRange = {};
+      if (fromDate) dateRange.$gte = new Date(fromDate);
+      if (toDate) {
+        const end = new Date(toDate);
+        end.setHours(23, 59, 59, 999);
+        dateRange.$lte = end;
+      }
+      andConditions.push({ createdAt: dateRange });
     }
     if (search) {
-      query.$or = [
-        { complaintId: { $regex: search, $options: 'i' } },
-        { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { 'location.address': { $regex: search, $options: 'i' } },
-        { 'location.landmark': { $regex: search, $options: 'i' } },
-      ];
+      andConditions.push({
+        $or: [
+          { complaintId: { $regex: search, $options: 'i' } },
+          { title: { $regex: search, $options: 'i' } },
+          { description: { $regex: search, $options: 'i' } },
+          { category: { $regex: search, $options: 'i' } },
+          { 'location.address': { $regex: search, $options: 'i' } },
+          { 'location.landmark': { $regex: search, $options: 'i' } },
+        ],
+      });
     }
+
+    const query = andConditions.length > 0 ? { $and: andConditions } : {};
 
     const pageNum = parseInt(page, 10);
     const limitNum = parseInt(limit, 10);
@@ -173,7 +206,7 @@ exports.getComplaints = async (req, res, next) => {
     const complaints = await Complaint.find(query)
       .populate('citizenId', 'name email phone')
       .populate('officerId', 'name email designation phone')
-      .populate('departmentId', 'name code')
+      .populate('departmentId', 'name code slaHoursDefault')
       .populate('authorityId', 'name code')
       .sort(sortOptions)
       .skip(skip)
@@ -582,6 +615,114 @@ exports.verifyResolution = async (req, res, next) => {
       success: true,
       message: 'Thank you! Complaint marked as CLOSED.',
       data: complaint,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Add a comment or information request to a complaint
+// @route   POST /api/complaints/:id/comment
+// @access  Private (Complaint owner Citizen, Officer, Admin)
+exports.addComment = async (req, res, next) => {
+  try {
+    const { message, requestMoreInfo } = req.body;
+    if (!message || !message.trim()) {
+      return res.status(400).json({ success: false, message: 'Comment message is required.' });
+    }
+
+    const complaint = await Complaint.findById(req.params.id);
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found' });
+    }
+
+    if (req.user.role === 'citizen' && complaint.citizenId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Not authorized to comment on this complaint' });
+    }
+
+    const actionType = requestMoreInfo ? 'INFO_REQUESTED' : 'COMMENT_ADDED';
+
+    const entry = await ComplaintHistory.create({
+      complaintId: complaint._id,
+      action: actionType,
+      previousStatus: complaint.status,
+      newStatus: complaint.status,
+      performedBy: req.user._id,
+      notes: message.trim(),
+    });
+
+    const populatedEntry = await ComplaintHistory.findById(entry._id).populate('performedBy', 'name role designation');
+
+    // Notify counterparty
+    if (req.user.role === 'citizen' && complaint.officerId) {
+      await Notification.create({
+        userId: complaint.officerId,
+        complaintId: complaint._id,
+        complaintCode: complaint.complaintId,
+        type: 'status_change',
+        title: `Citizen added a comment (${complaint.complaintId})`,
+        message: message.trim().slice(0, 140),
+        link: `/authority/complaints/${complaint._id}`,
+      });
+    } else if (req.user.role !== 'citizen') {
+      await Notification.create({
+        userId: complaint.citizenId,
+        complaintId: complaint._id,
+        complaintCode: complaint.complaintId,
+        type: 'status_change',
+        title: requestMoreInfo ? 'Officer requested more information' : 'Officer added a comment',
+        message: `${complaint.category} (${complaint.complaintId}): ${message.trim().slice(0, 140)}`,
+        link: `/citizen/complaints/${complaint._id}`,
+      });
+    }
+
+    res.status(201).json({
+      success: true,
+      data: populatedEntry,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Public safe tracking lookup by human-readable complaintId (no PII)
+// @route   GET /api/complaints/track/:complaintId
+// @access  Public
+exports.trackComplaintPublic = async (req, res, next) => {
+  try {
+    const code = (req.params.complaintId || '').trim().toUpperCase();
+    if (!code) {
+      return res.status(400).json({ success: false, message: 'Please enter a complaint ID.' });
+    }
+
+    const complaint = await Complaint.findOne({ complaintId: code })
+      .populate('departmentId', 'name code')
+      .lean();
+
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: `No complaint found matching "${code}".` });
+    }
+
+    const history = await ComplaintHistory.find({ complaintId: complaint._id })
+      .select('action newStatus notes createdAt')
+      .sort({ createdAt: 1 })
+      .lean();
+
+    res.json({
+      success: true,
+      data: {
+        complaintId: complaint.complaintId,
+        title: complaint.title,
+        category: complaint.category,
+        severity: complaint.severity,
+        status: complaint.status,
+        department: complaint.departmentId?.name || 'Municipal Department',
+        city: complaint.location?.city || 'Metro City',
+        landmark: complaint.location?.landmark || complaint.location?.address || '',
+        createdAt: complaint.createdAt,
+        updatedAt: complaint.updatedAt,
+        history,
+      },
     });
   } catch (err) {
     next(err);

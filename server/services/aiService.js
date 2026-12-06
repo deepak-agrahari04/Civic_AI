@@ -122,12 +122,11 @@ async function callGeminiMultimodal({ text, audioTranscript, imageBuffer, mimeTy
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
 
-  try {
-    const { GoogleGenerativeAI } = require('@google/generative-ai');
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+  const candidateModels = ['gemini-1.5-flash-latest', 'gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash'];
+  const { GoogleGenerativeAI } = require('@google/generative-ai');
+  const genAI = new GoogleGenerativeAI(apiKey);
 
-    const prompt = `You are CivicAI's municipal intelligence assistant. Analyze this civic complaint report.
+  const prompt = `You are CivicAI's municipal intelligence assistant. Analyze this civic complaint report.
 Return ONLY valid JSON matching this exact structure:
 {
   "detectedProblem": "short description of issue",
@@ -142,30 +141,38 @@ Return ONLY valid JSON matching this exact structure:
 Citizen description / voice transcript: "${text || ''} ${audioTranscript || ''}"
 Location address: "${location?.address || 'Not specified'}"`;
 
-    const parts = [prompt];
-    if (imageBuffer && mimeType) {
-      parts.push({
-        inlineData: {
-          data: imageBuffer.toString('base64'),
-          mimeType: mimeType || 'image/jpeg',
-        },
-      });
-    }
-
-    const result = await model.generateContent(parts);
-    const response = await result.response;
-    const responseText = response.text();
-    const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
-    const parsed = JSON.parse(cleanJson);
-    return {
-      ...parsed,
-      modelUsed: 'Google Gemini 1.5 Flash Multimodal',
-      analyzedAt: new Date(),
-    };
-  } catch (err) {
-    console.warn('[CivicAI] Gemini API call skipped/failed, falling back to heuristic engine:', err.message);
-    return null;
+  const parts = [prompt];
+  if (imageBuffer && mimeType) {
+    parts.push({
+      inlineData: {
+        data: imageBuffer.toString('base64'),
+        mimeType: mimeType || 'image/jpeg',
+      },
+    });
   }
+
+  for (const modelName of candidateModels) {
+    try {
+      const model = genAI.getGenerativeModel({ model: modelName });
+      const result = await model.generateContent(parts);
+      const response = await result.response;
+      const responseText = response.text();
+      const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+      const parsed = JSON.parse(cleanJson);
+      return {
+        ...parsed,
+        modelUsed: `Google ${modelName} Multimodal`,
+        analyzedAt: new Date(),
+      };
+    } catch (err) {
+      if (err.message && err.message.includes('404')) continue;
+      console.warn(`[CivicAI] Gemini model ${modelName} skipped/failed:`, err.message);
+      break;
+    }
+  }
+
+  console.warn('[CivicAI] Gemini API call skipped/failed, falling back to heuristic engine.');
+  return null;
 }
 
 /**

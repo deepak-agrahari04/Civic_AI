@@ -4,17 +4,24 @@ import api from '../services/api';
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('civicai_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [token, setToken] = useState(localStorage.getItem('civicai_token') || null);
   const [loading, setLoading] = useState(true);
 
-  // Load user profile on mount if token exists
   useEffect(() => {
     const fetchUser = async () => {
       if (token) {
         try {
           const res = await api.get('/auth/me');
           setUser(res.data.user);
+          localStorage.setItem('civicai_user', JSON.stringify(res.data.user));
         } catch (err) {
           console.error('[CivicAI] Token expired or invalid, logging out.');
           logout();
@@ -57,6 +64,11 @@ export const AuthProvider = ({ children }) => {
     return await login(target.email, target.password);
   };
 
+  const updateUserState = (updatedUser) => {
+    setUser(updatedUser);
+    localStorage.setItem('civicai_user', JSON.stringify(updatedUser));
+  };
+
   const logout = () => {
     localStorage.removeItem('civicai_token');
     localStorage.removeItem('civicai_user');
@@ -65,7 +77,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, quickLogin, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, quickLogin, updateUserState, logout }}>
       {children}
     </AuthContext.Provider>
   );

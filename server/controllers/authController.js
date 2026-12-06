@@ -31,6 +31,7 @@ exports.register = async (req, res, next) => {
       role: assignedRole,
       phone: phone || '',
       designation: designation || '',
+      city: req.body.city || 'Greater Noida',
     });
 
     const token = generateToken(user._id);
@@ -44,6 +45,9 @@ exports.register = async (req, res, next) => {
         email: user.email,
         role: user.role,
         phone: user.phone,
+        city: user.city,
+        onDuty: user.onDuty,
+        preferences: user.preferences,
         designation: user.designation,
       },
     });
@@ -68,6 +72,10 @@ exports.login = async (req, res, next) => {
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
 
+    if (user.isActive === false) {
+      return res.status(403).json({ success: false, message: 'This account has been blocked. Contact an administrator.' });
+    }
+
     const isMatch = await user.matchPassword(password);
     if (!isMatch) {
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
@@ -84,6 +92,9 @@ exports.login = async (req, res, next) => {
         email: user.email,
         role: user.role,
         phone: user.phone,
+        city: user.city,
+        onDuty: user.onDuty,
+        preferences: user.preferences,
         department: user.department,
         authority: user.authority,
         designation: user.designation,
@@ -164,12 +175,13 @@ exports.forgotPassword = async (req, res, next) => {
     await user.save({ validateBeforeSave: false });
 
     // Token sent to frontend in email
-    const resetUrl = `http://localhost:5173/reset-password/${resetToken}`;
+    const resetUrl = `${process.env.CLIENT_URL || 'http://localhost:5173'}/reset-password/${resetToken}`;
 
-    await sendEmail({
-      to: user.email,
-      subject: 'CivicAI - Password Reset',
-      html: `
+    try {
+      await sendEmail({
+        to: user.email,
+        subject: 'CivicAI - Password Reset',
+        html: `
         <h2>Password Reset Request</h2>
 
         <p>Hello ${user.name},</p>
@@ -188,7 +200,7 @@ exports.forgotPassword = async (req, res, next) => {
             style="
               display: inline-block;
               padding: 12px 20px;
-              background-color: #2563eb;
+              background-color: #0f5c4e;
               color: white;
               text-decoration: none;
               border-radius: 6px;
@@ -211,7 +223,10 @@ exports.forgotPassword = async (req, res, next) => {
           CivicAI Team
         </p>
       `,
-    });
+      });
+    } catch (emailErr) {
+      console.warn('[CivicAI] Password reset email skipped/failed:', emailErr.message);
+    }
 
     res.json({
       success: true,
@@ -284,6 +299,78 @@ exports.resetPassword = async (req, res, next) => {
       success: true,
       message: 'Password reset successful. You may now log in with your new password.',
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Update current user profile & preferences
+// @route   PATCH /api/auth/profile
+// @access  Private
+exports.updateProfile = async (req, res, next) => {
+  try {
+    const { name, phone, city, designation, onDuty, preferences } = req.body;
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    if (typeof name === 'string' && name.trim()) user.name = name.trim();
+    if (typeof phone === 'string') user.phone = phone.trim();
+    if (typeof city === 'string') user.city = city.trim();
+    if (typeof designation === 'string') user.designation = designation.trim();
+    if (typeof onDuty === 'boolean') user.onDuty = onDuty;
+    if (preferences && typeof preferences === 'object') {
+      user.preferences = {
+        ...(user.preferences?.toObject ? user.preferences.toObject() : user.preferences || {}),
+        ...preferences,
+      };
+    }
+
+    await user.save();
+
+    const populated = await User.findById(user._id)
+      .select('-password')
+      .populate('department', 'name code')
+      .populate('authority', 'name code city');
+
+    res.json({
+      success: true,
+      message: 'Profile updated successfully',
+      user: populated,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Change password for signed-in user
+// @route   PATCH /api/auth/change-password
+// @access  Private
+exports.changePassword = async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ success: false, message: 'Please provide current and new passwords' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ success: false, message: 'New password must be at least 6 characters' });
+    }
+
+    const user = await User.findById(req.user._id).select('+password');
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const isMatch = await user.matchPassword(currentPassword);
+    if (!isMatch) {
+      return res.status(401).json({ success: false, message: 'Current password is incorrect' });
+    }
+
+    user.password = newPassword;
+    await user.save();
+
+    res.json({ success: true, message: 'Password updated successfully' });
   } catch (err) {
     next(err);
   }

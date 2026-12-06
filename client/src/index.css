@@ -10,7 +10,7 @@
 }
 
 body {
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
@@ -20,6 +20,108 @@ body {
   width: 100%;
   height: 100%;
   z-index: 10;
+}
+
+/* Accessible visually hidden helper */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Prevent underlying page scrolling behind native modal <dialog> */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  border: none;
+  padding: 0;
+  background: transparent;
+  max-width: calc(100vw - 1.5rem);
+  max-height: calc(100dvh - 2rem);
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+}
+
+/* Deferred post-interaction form validation feedback */
+.civic-field input:focus-visible,
+.civic-field textarea:focus-visible,
+.civic-field select:focus-visible {
+  outline: 2px solid #0f5c4e;
+  outline-offset: 2px;
+}
+
+.civic-field :is(input, textarea, select):is(:user-invalid, .user-invalid-fallback) {
+  border-color: #d93025;
+  background-color: #fef2f2;
+}
+
+.civic-field .error-msg {
+  display: none;
+  color: #b91c1c;
+  font-size: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.civic-field :is(input, textarea, select):is(:user-invalid, .user-invalid-fallback) + .error-msg {
+  display: block;
+}
+
+/* Native HTML <input type="checkbox" switch> styling + cross-browser fallback */
+input[type="checkbox"][switch] {
+  accent-color: #0f5c4e;
+  margin: 0;
+  cursor: pointer;
+}
+
+input[type="checkbox"][switch]:focus-visible,
+input[type="checkbox"].civic-switch-fallback:focus-visible {
+  outline: 3px solid #0f5c4e;
+  outline-offset: 3px;
+}
+
+input[type="checkbox"].civic-switch-fallback {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 44px;
+  height: 24px;
+  border-radius: 9999px;
+  background-color: #cbd5e1;
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.18s ease;
+  flex-shrink: 0;
+}
+
+input[type="checkbox"].civic-switch-fallback::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 0.18s ease;
+}
+
+input[type="checkbox"].civic-switch-fallback:checked {
+  background-color: #0f5c4e;
+}
+
+input[type="checkbox"].civic-switch-fallback:checked::before {
+  transform: translateX(20px);
 }
 
 /* Custom scrollbars */
@@ -38,7 +140,6 @@ body {
   background: #94a3b8;
 }
 
-/* Hide scrollbar utility */
 .scrollbar-none {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -47,9 +148,8 @@ body {
   display: none;
 }
 
-/* Safe area insets for mobile app layout */
 .pb-safe {
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 .pt-safe {
   padding-top: max(0.5rem, env(safe-area-inset-top));
@@ -58,8 +158,7 @@ body {
   bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Mobile tap target feedback */
 .active-press:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
   transition: transform 0.1s ease;
 }

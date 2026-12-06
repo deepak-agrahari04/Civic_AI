@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
-import { ShieldCheck, Mail, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import PageHeader from '../../components/PageHeader';
+import { CheckCircle2 } from 'lucide-react';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
@@ -13,69 +14,84 @@ export default function ForgotPassword() {
     setLoading(true);
     try {
       const res = await api.post('/auth/forgot-password', { email });
-      setMessage(res.data.message || 'Password reset link dispatched.');
-    } catch (err) {
-      setMessage('Request recorded for prototype demonstration.');
+      setMessage(
+        res.data.message ||
+          'If an account exists with this email, password reset instructions have been sent.'
+      );
+    } catch {
+      setMessage('If an account exists with this email, password reset instructions have been sent.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="max-w-md mx-auto px-4 py-16 space-y-6">
-      <div className="text-center space-y-2">
-        <div className="w-12 h-12 bg-sky-500 rounded-2xl mx-auto flex items-center justify-center text-white shadow-md">
-          <Mail className="w-6 h-6" />
+    <div className="space-y-4">
+      <PageHeader
+        eyebrow="CIVICAI"
+        title="Forgot password"
+        subtitle="We will email you a reset link"
+        variant="civic"
+      />
+
+      <div className="px-4 sm:px-0 space-y-3 max-w-md">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4 shadow-2xs">
+          {message ? (
+            <div className="space-y-3">
+              <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
+                <span>{message}</span>
+              </div>
+              <Link
+                to="/login"
+                className="w-full py-2.5 bg-white hover:bg-slate-50 text-civic-800 border border-slate-300 font-bold text-sm rounded-xl flex items-center justify-center"
+              >
+                Back to sign in
+              </Link>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-3.5">
+              <div className="civic-field">
+                <label htmlFor="forgot-email" className="block text-xs font-bold text-slate-700 mb-1">
+                  Registered email
+                </label>
+                <input
+                  id="forgot-email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="username"
+                  spellCheck={false}
+                  enterKeyHint="done"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300"
+                />
+                <div className="error-msg">Error: Please enter a valid email address.</div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 bg-civic-700 hover:bg-civic-800 text-white font-bold text-sm rounded-xl transition-colors active-press"
+              >
+                {loading ? 'Sending...' : 'Send reset link'}
+              </button>
+
+              <Link
+                to="/login"
+                className="w-full py-2.5 bg-white hover:bg-slate-50 text-civic-800 border border-slate-300 font-bold text-sm rounded-xl flex items-center justify-center"
+              >
+                Back to sign in
+              </Link>
+            </form>
+          )}
         </div>
-        <h2 className="text-2xl font-extrabold text-slate-900">Reset Your Password</h2>
-        <p className="text-xs text-slate-500">
-          Enter your registered email to receive recovery instructions
-        </p>
-      </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
-        {message ? (
-          <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs space-y-2">
-            <div className="flex items-center gap-2 font-bold text-sm">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              Reset Link Sent
-            </div>
-            <p>{message}</p>
-            <div className="pt-2">
-              <Link to="/login" className="text-civic-700 font-bold hover:underline flex items-center gap-1">
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to Sign In
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="citizen@civicai.org"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-civic-500"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 bg-civic-600 hover:bg-civic-700 text-white font-bold rounded-lg text-sm transition-colors"
-            >
-              {loading ? 'Submitting...' : 'Send Reset Link'}
-            </button>
-
-            <div className="text-center pt-2">
-              <Link to="/login" className="text-xs text-slate-500 hover:text-slate-800 flex items-center justify-center gap-1">
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to Sign In
-              </Link>
-            </div>
-          </form>
-        )}
+        <div className="bg-white rounded-xl border border-slate-200 p-3.5 text-xs text-slate-500">
+          For security, the same message appears whether or not the email is registered.
+        </div>
       </div>
     </div>
   );

@@ -8,7 +8,9 @@ const {
   getMe,
   logout,
   forgotPassword,
-  resetPassword
+  resetPassword,
+  updateProfile,
+  changePassword
 } = require('../controllers/authController');
 
 const { protect } = require('../middleware/authMiddleware');
@@ -39,6 +41,8 @@ router.post(
 router.post('/logout', logout);
 
 router.get('/me', protect, getMe);
+router.patch('/profile', protect, updateProfile);
+router.patch('/change-password', protect, changePassword);
 
 router.post(
   '/forgot-password',

@@ -1,52 +1,49 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api from '../../services/api';
-import { ShieldCheck, Lock, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import PageHeader from '../../components/PageHeader';
+import { CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 export default function ResetPassword() {
-  const { token } = useParams();
+  const { token: paramToken } = useParams();
   const navigate = useNavigate();
 
+  const [manualToken, setManualToken] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const effectiveToken = paramToken || manualToken.trim();
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-
     setError('');
     setMessage('');
 
+    if (!effectiveToken) {
+      setError('Reset token is missing. Please open the link sent to your email.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
     if (password !== confirmPassword) {
       setError('Passwords do not match.');
       return;
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
-      return;
-    }
-
     setLoading(true);
-
     try {
-      const res = await api.post(`/auth/reset-password/${token}`, {
-        password,
-      });
-
-      setMessage(
-        res.data.message || 'Password reset successful.'
-      );
-
-      setTimeout(() => {
-        navigate('/login');
-      }, 2000);
+      const res = await api.post(`/auth/reset-password/${effectiveToken}`, { password });
+      setMessage(res.data.message || 'Password updated successfully.');
+      setTimeout(() => navigate('/login'), 1800);
     } catch (err) {
       setError(
-        err.response?.data?.message ||
-        'Unable to reset password. The link may be invalid or expired.'
+        err.response?.data?.message || 'Unable to reset password. The link may be invalid or expired.'
       );
     } finally {
       setLoading(false);
@@ -54,101 +51,116 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="max-w-md mx-auto px-4 py-16 space-y-6">
+    <div className="space-y-4">
+      <PageHeader
+        eyebrow="CIVICAI"
+        title="Reset password"
+        subtitle="Choose a new password"
+        variant="civic"
+      />
 
-      <div className="text-center space-y-2">
-        <div className="w-12 h-12 bg-sky-500 rounded-2xl mx-auto flex items-center justify-center text-white shadow-md">
-          <Lock className="w-6 h-6" />
-        </div>
-
-        <h2 className="text-2xl font-extrabold text-slate-900">
-          Create New Password
-        </h2>
-
-        <p className="text-xs text-slate-500">
-          Enter your new password below
-        </p>
-      </div>
-
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-
-        {message ? (
-          <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs space-y-3">
-
-            <div className="flex items-center gap-2 font-bold text-sm">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              Password Reset Successful
-            </div>
-
-            <p>{message}</p>
-
-            <p className="text-slate-600">
-              Redirecting you to the login page...
-            </p>
-
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-
-            {error && (
-              <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs">
-                {error}
+      <div className="px-4 sm:px-0 max-w-md">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4 shadow-2xs">
+          {message ? (
+            <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs space-y-2">
+              <div className="flex items-center gap-2 font-bold text-sm">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span>Password updated</span>
               </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                New Password
-              </label>
-
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter new password"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-civic-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Confirm New Password
-              </label>
-
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Confirm new password"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-civic-500"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 bg-civic-600 hover:bg-civic-700 text-white font-bold rounded-lg text-sm transition-colors disabled:opacity-50"
-            >
-              {loading ? 'Resetting Password...' : 'Reset Password'}
-            </button>
-
-            <div className="text-center pt-2">
-              <Link
-                to="/login"
-                className="text-xs text-slate-500 hover:text-slate-800 flex items-center justify-center gap-1"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                Back to Sign In
+              <p>{message}</p>
+              <Link to="/login" className="text-civic-700 font-bold hover:underline inline-block pt-1">
+                Go to Sign in
               </Link>
             </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-3.5">
+              {error && (
+                <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
 
-          </form>
-        )}
+              {!paramToken && (
+                <div className="civic-field">
+                  <label htmlFor="reset-token" className="block text-xs font-bold text-slate-700 mb-1">
+                    Reset token
+                  </label>
+                  <input
+                    id="reset-token"
+                    name="token"
+                    type="text"
+                    required
+                    value={manualToken}
+                    onChange={(e) => setManualToken(e.target.value)}
+                    placeholder="Paste reset token from email"
+                    className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300"
+                  />
+                </div>
+              )}
 
+              <div className="civic-field">
+                <label htmlFor="reset-pw" className="block text-xs font-bold text-slate-700 mb-1">
+                  New password
+                </label>
+                <div className="relative">
+                  <input
+                    id="reset-pw"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    aria-describedby="reset-rules"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="At least 6 characters"
+                    className="w-full px-3 pr-10 py-2.5 text-sm rounded-xl border border-slate-300"
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={showPassword}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-500 hover:text-slate-800"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="civic-field">
+                <label htmlFor="reset-confirm" className="block text-xs font-bold text-slate-700 mb-1">
+                  Confirm password
+                </label>
+                <input
+                  id="reset-confirm"
+                  name="confirmPassword"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Repeat password"
+                  className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300"
+                />
+              </div>
+
+              <p id="reset-rules" className="text-xs text-slate-500 bg-slate-50 rounded-xl p-2.5 border border-slate-200">
+                Use letters, numbers and a symbol.
+              </p>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 bg-civic-700 hover:bg-civic-800 text-white font-bold text-sm rounded-xl transition-colors active-press"
+              >
+                {loading ? 'Updating...' : 'Update password'}
+              </button>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   );

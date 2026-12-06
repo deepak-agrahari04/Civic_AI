@@ -6,6 +6,7 @@ const morgan = require('morgan');
 const path = require('path');
 const connectDB = require('./config/db');
 const { errorHandler } = require('./middleware/errorMiddleware');
+const ContactMessage = require('./models/ContactMessage');
 
 // Connect to MongoDB
 connectDB();
@@ -54,6 +55,21 @@ app.use('/api/ai', require('./routes/aiRoutes'));
 app.use('/api/notifications', require('./routes/notificationRoutes'));
 app.use('/api/analytics', require('./routes/analyticsRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
+app.use('/api/travel', require('./routes/travelRoutes'));
+
+// Public contact inquiry endpoint
+app.post('/api/contact', async (req, res, next) => {
+  try {
+    const { name, email, subject, message } = req.body;
+    if (!name || !email || !message) {
+      return res.status(400).json({ success: false, message: 'Name, email, and message are required.' });
+    }
+    const saved = await ContactMessage.create({ name, email, subject, message });
+    res.status(201).json({ success: true, message: 'Message received successfully.', data: saved });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Error handling middleware
 app.use(errorHandler);

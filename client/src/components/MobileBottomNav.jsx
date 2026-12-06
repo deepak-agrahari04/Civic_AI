@@ -1,130 +1,174 @@
 import React, { useState, useEffect } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import ModalDialog from './ModalDialog';
 import {
-  LayoutDashboard,
-  PlusCircle,
-  ListTodo,
-  MapPin,
-  Bell,
-  Inbox,
-  UserCheck,
-  BarChart3,
-  Flame,
-  Cpu,
-  ShieldAlert,
-  Users,
   Home,
-  HelpCircle,
+  Info,
   Sparkles,
+  Mail,
+  LogIn,
+  ListTodo,
+  PlusCircle,
+  MapPin,
   User,
+  Inbox,
+  BarChart3,
+  Users,
+  MoreHorizontal,
+  Shield,
+  Building2,
+  Layers,
+  Tag,
+  Cpu,
+  Sliders,
+  UserCheck,
 } from 'lucide-react';
-import api from '../services/api';
 
-export default function MobileBottomNav({ unreadCount: externalUnreadCount }) {
+export default function MobileBottomNav({ portal = 'public' }) {
   const { user } = useAuth();
   const location = useLocation();
-  const [unreadCount, setUnreadCount] = useState(externalUnreadCount || 0);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
-    if (user && externalUnreadCount === undefined) {
-      api.get('/notifications')
-        .then((res) => {
-          if (res.data && res.data.unreadCount !== undefined) {
-            setUnreadCount(res.data.unreadCount);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [user, location.pathname, externalUnreadCount]);
+    setMoreOpen(false);
+  }, [location.pathname]);
 
-  // Determine items based on user role
+  let activeColor = 'text-civic-700 font-bold';
   let navItems = [];
 
-  if (user?.role === 'citizen') {
+  if (portal === 'citizen') {
     navItems = [
-      { to: '/citizen/dashboard', label: 'Home', icon: LayoutDashboard },
+      { to: '/citizen/dashboard', label: 'Home', icon: Home, exact: true },
+      { to: '/citizen/complaints', label: 'My cases', icon: ListTodo },
+      { to: '/citizen/report', label: 'Report', icon: PlusCircle },
       { to: '/citizen/map', label: 'Map', icon: MapPin },
-      { to: '/citizen/report', label: 'Report', icon: PlusCircle, isAction: true },
-      { to: '/citizen/complaints', label: 'Reports', icon: ListTodo },
-      { to: '/citizen/notifications', label: 'Alerts', icon: Bell, badge: unreadCount },
+      { to: '/citizen/profile', label: 'Profile', icon: User },
     ];
-  } else if (user?.role === 'officer') {
+  } else if (portal === 'authority') {
+    activeColor = 'text-authority-700 font-bold';
     navItems = [
-      { to: '/authority/dashboard', label: 'Overview', icon: LayoutDashboard },
+      { to: '/authority/dashboard', label: 'Home', icon: Home, exact: true },
       { to: '/authority/complaints', label: 'Queue', icon: Inbox },
-      { to: '/authority/assignments', label: 'My Work', icon: UserCheck },
       { to: '/authority/map', label: 'Map', icon: MapPin },
-      { to: '/authority/analytics', label: 'Metrics', icon: BarChart3 },
+      { to: '/authority/analytics', label: 'Stats', icon: BarChart3 },
+      { to: '/authority/profile', label: 'Profile', icon: User },
     ];
-  } else if (user?.role === 'admin') {
+  } else if (portal === 'admin') {
+    activeColor = 'text-slate-900 font-bold';
     navItems = [
-      { to: '/admin/dashboard', label: 'KPIs', icon: LayoutDashboard },
-      { to: '/admin/complaints', label: 'Tickets', icon: ShieldAlert },
-      { to: '/admin/analytics', label: 'Hotspots', icon: Flame },
-      { to: '/admin/ai-monitor', label: 'AI Health', icon: Cpu },
-      { to: '/admin/users', label: 'Roster', icon: Users },
+      { to: '/admin/dashboard', label: 'Home', icon: Home, exact: true },
+      { to: '/admin/complaints', label: 'Cases', icon: Inbox },
+      { to: '/admin/users', label: 'People', icon: Users },
+      { to: '/admin/analytics', label: 'Stats', icon: BarChart3 },
+      { key: 'more', label: 'More', icon: MoreHorizontal, isMore: true },
     ];
   } else {
-    // Guest / Public
     navItems = [
-      { to: '/', label: 'Home', icon: Home },
-      { to: '/how-it-works', label: 'Workflow', icon: HelpCircle },
-      { to: '/citizen/report', label: 'Report', icon: PlusCircle, isAction: true },
+      { to: '/', label: 'Home', icon: Home, exact: true },
+      { to: '/about', label: 'About', icon: Info },
       { to: '/features', label: 'Features', icon: Sparkles },
-      { to: '/login', label: 'Account', icon: User },
+      { to: '/contact', label: 'Contact', icon: Mail },
+      {
+        to: user ? `/${user.role === 'officer' ? 'authority' : user.role}/dashboard` : '/login',
+        label: user ? 'Portal' : 'Login',
+        icon: LogIn,
+      },
     ];
   }
 
-  return (
-    <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] pb-safe">
-      <div className="grid grid-cols-5 h-14 items-center px-1">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = location.pathname === item.to || (item.to !== '/' && location.pathname.startsWith(item.to));
+  const adminMoreLinks = [
+    { to: '/admin/officers', label: 'Officers', desc: '48 officers roster & duty status', icon: UserCheck },
+    { to: '/admin/authorities', label: 'Authorities', desc: 'Municipal & water bodies', icon: Shield },
+    { to: '/admin/departments', label: 'Departments', desc: 'Routing targets & SLAs', icon: Building2 },
+    { to: '/admin/categories', label: 'Categories', desc: 'Mapped routing rules', icon: Tag },
+    { to: '/admin/ai-monitor', label: 'AI monitor', desc: 'Model analyses & telemetry', icon: Cpu },
+    { to: '/admin/settings', label: 'System settings', desc: 'SLAs, radius & mock toggles', icon: Sliders },
+  ];
 
-          if (item.isAction) {
+  const isAdminMoreActive = [
+    '/admin/officers',
+    '/admin/authorities',
+    '/admin/departments',
+    '/admin/categories',
+    '/admin/ai-monitor',
+    '/admin/settings',
+  ].some((p) => location.pathname.startsWith(p));
+
+  return (
+    <>
+      <nav
+        aria-label="Mobile navigation"
+        className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-2px_10px_rgba(15,23,42,0.05)] pb-safe"
+      >
+        <div className="grid grid-cols-5 h-14 items-center px-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            if (item.isMore) {
+              return (
+                <button
+                  key="more"
+                  type="button"
+                  onClick={() => setMoreOpen(true)}
+                  className={`flex flex-col items-center justify-center py-1 transition-colors active-press ${
+                    isAdminMoreActive ? activeColor : 'text-slate-400 hover:text-slate-700 font-medium'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 mb-0.5" />
+                  <span className="text-[10px] tracking-tight">{item.label}</span>
+                </button>
+              );
+            }
+
+            const isActive = item.exact
+              ? location.pathname === item.to
+              : location.pathname === item.to || location.pathname.startsWith(item.to + '/');
+
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
-                className="flex flex-col items-center justify-center -mt-4 active-press focus:outline-none"
+                className={`flex flex-col items-center justify-center py-1 transition-colors active-press ${
+                  isActive ? activeColor : 'text-slate-400 hover:text-slate-700 font-medium'
+                }`}
               >
-                <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-civic-700 to-sky-500 text-white flex items-center justify-center shadow-md shadow-civic-500/30 ring-3 ring-white">
-                  <Icon className="w-6 h-6 stroke-[2.2]" />
-                </div>
-                <span className="text-[10px] font-bold text-civic-700 mt-0.5 tracking-tight">
-                  {item.label}
-                </span>
+                <Icon className={`w-4 h-4 mb-0.5 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
+                <span className="text-[10px] tracking-tight truncate max-w-full px-0.5">{item.label}</span>
               </NavLink>
             );
-          }
+          })}
+        </div>
+      </nav>
 
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={`flex flex-col items-center justify-center py-1 transition-all relative active-press ${
-                isActive
-                  ? 'text-civic-600 font-extrabold'
-                  : 'text-slate-400 hover:text-slate-600 font-medium'
-              }`}
-            >
-              <div className="relative">
-                <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
-                {item.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2 bg-rose-500 text-white text-[9px] font-extrabold px-1 min-w-[15px] h-[15px] rounded-full flex items-center justify-center shadow-xs">
-                    {item.badge > 9 ? '9+' : item.badge}
-                  </span>
-                )}
-              </div>
-              <span className={`text-[10px] tracking-tight mt-0.5 ${isActive ? 'font-bold' : ''}`}>
-                {item.label}
-              </span>
-            </NavLink>
-          );
-        })}
-      </div>
-    </nav>
+      {/* Admin "More" Modal Menu */}
+      <ModalDialog
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        title="Admin sections"
+        subtitle="Additional governance and configuration tools"
+      >
+        <div className="divide-y divide-slate-100">
+          {adminMoreLinks.map((lnk) => {
+            const Icon = lnk.icon;
+            return (
+              <Link
+                key={lnk.to}
+                to={lnk.to}
+                onClick={() => setMoreOpen(false)}
+                className="flex items-center gap-3 py-3 hover:bg-slate-50 rounded-lg px-2 transition-colors"
+              >
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center flex-shrink-0">
+                  <Icon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-900">{lnk.label}</div>
+                  <div className="text-xs text-slate-500">{lnk.desc}</div>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </ModalDialog>
+    </>
   );
 }

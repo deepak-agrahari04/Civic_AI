@@ -30,6 +30,8 @@ exports.analyzeEvidence = async (req, res, next) => {
     res.json({
       success: true,
       analysis: aiResult,
+      uploadedImageUrl: req.file ? `/uploads/${req.file.filename}` : null,
+      uploadedFilename: req.file ? req.file.originalname : null,
     });
   } catch (err) {
     next(err);

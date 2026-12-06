@@ -1,84 +1,58 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../../services/api';
-import StatusBadge from '../../components/StatusBadge';
-import SeverityBadge from '../../components/SeverityBadge';
-import AICallout from '../../components/AICallout';
-import LeafletMap from '../../components/LeafletMap';
-import Timeline from '../../components/Timeline';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Clock,
-  UserCheck,
-  Upload,
-  Sparkles,
-  AlertTriangle,
-  MapPin,
-  Calendar,
-  Send,
-  MessageSquare,
-  Shield,
-  Loader2,
-  ExternalLink,
-} from 'lucide-react';
+import PageHeader from '../../components/PageHeader';
+import ModalDialog from '../../components/ModalDialog';
+import { AlertTriangle } from 'lucide-react';
 
 export default function AuthorityComplaintDetail() {
   const { id } = useParams();
   const [complaint, setComplaint] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [officers, setOfficers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Action states
-  const [selectedOfficerId, setSelectedOfficerId] = useState('');
-  const [assignModalOpen, setAssignModalOpen] = useState(false);
-  const [statusNotes, setStatusNotes] = useState('');
-  const [actionLoading, setActionLoading] = useState(false);
-
-  // Resolution upload state
-  const [resolutionPhotoUrl, setResolutionPhotoUrl] = useState(
-    'https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?auto=format&fit=crop&w=600&q=80'
-  );
+  // Upload Resolution Evidence Modal
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [afterFile, setAfterFile] = useState(null);
+  const [afterUrl, setAfterUrl] = useState('');
   const [resolutionNotes, setResolutionNotes] = useState(
-    'Pothole excavated, cold-mix asphalt laid and compacted using vibratory roller. Surface restored to standard grade.'
+    'Repair work completed on site and inspected.'
   );
-  const [aiAdvisoryResult, setAiAdvisoryResult] = useState(null);
-  const [isVerifyingAI, setIsVerifyingAI] = useState(false);
 
-  useEffect(() => {
-    fetchComplaint();
-    fetchOfficers();
-  }, [id]);
+  // Request more info modal
+  const [infoModalOpen, setInfoModalOpen] = useState(false);
+  const [infoText, setInfoText] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
 
   const fetchComplaint = async () => {
     setLoading(true);
     try {
       const res = await api.get(`/complaints/${id}`);
-      setComplaint(res.data.data);
-      setHistory(res.data.history || []);
-    } catch (err) {
-      setError('Failed to load complaint data.');
+      const c = res.data.data;
+      setComplaint(c);
+      if (c.resolutionEvidence?.images?.[0]) {
+        setAfterUrl(c.resolutionEvidence.images[0]);
+      }
+      if (c.resolutionEvidence?.notes) {
+        setResolutionNotes(c.resolutionEvidence.notes);
+      }
+    } catch {
+      setError('Failed to load complaint.');
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchOfficers = async () => {
-    try {
-      const res = await api.get('/admin/officers');
-      setOfficers(res.data.data || []);
-    } catch (err) {}
-  };
+  useEffect(() => {
+    fetchComplaint();
+  }, [id]);
 
-  const handleUpdateStatus = async (targetStatus, notes) => {
+  const handleLifecycleChange = async (nextStatus, note) => {
     setActionLoading(true);
     try {
-      await api.post(`/complaints/${id}/status`, {
-        status: targetStatus,
-        notes: notes || `Status updated to ${targetStatus} by authority officer`,
-      });
+      await api.post(`/complaints/${id}/status`, { status: nextStatus, notes: note });
+      setStatusMessage(`Status updated to ${nextStatus}.`);
       await fetchComplaint();
     } catch (err) {
       alert(err.response?.data?.message || 'Status update failed');
@@ -87,403 +61,334 @@ export default function AuthorityComplaintDetail() {
     }
   };
 
-  const handleAssignOfficer = async (e) => {
+  const handleUploadResolutionProof = async (e) => {
     e.preventDefault();
-    if (!selectedOfficerId) return;
     setActionLoading(true);
     try {
-      await api.post(`/complaints/${id}/assign`, {
-        officerId: selectedOfficerId,
-        notes: 'Assigned via Authority Operations Workbench',
-      });
-      setAssignModalOpen(false);
-      await fetchComplaint();
+      let resolvedImage = afterUrl.trim();
+      if (afterFile) {
+        const fd = new FormData();
+        fd.append('evidence', afterFile);
+        const upRes = await api.post(`/complaints/${id}/evidence`, fd, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        const items = upRes.data.data || [];
+        if (items.length > 0) {
+          resolvedImage = items[items.length - 1].url;
+          setAfterUrl(resolvedImage);
+        }
+      }
+      setUploadModalOpen(false);
+      setStatusMessage('Resolution photo staged. Tap "Mark resolved" to submit for citizen check.');
     } catch (err) {
-      alert(err.response?.data?.message || 'Assignment failed');
+      alert(err.response?.data?.message || 'Failed to upload evidence');
     } finally {
       setActionLoading(false);
     }
   };
 
-  const handleRunAIVerification = async () => {
-    setIsVerifyingAI(true);
+  const handleMarkResolved = async () => {
+    setActionLoading(true);
     try {
-      const beforeImages = complaint.evidence?.map((e) => e.url) || [];
-      const res = await api.post('/ai/verify-resolution', {
-        beforeImages,
-        afterImages: [resolutionPhotoUrl],
-        notes: resolutionNotes,
-        category: complaint.category,
+      const images = afterUrl ? [afterUrl] : [];
+      await api.post(`/complaints/${id}/resolve`, {
+        notes: resolutionNotes || 'Work completed on ground.',
+        images,
       });
-      setAiAdvisoryResult(res.data.data);
+      setStatusMessage('Marked resolved and sent for citizen verification.');
+      await fetchComplaint();
     } catch (err) {
-      console.error(err);
+      alert(err.response?.data?.message || 'Failed to mark resolved');
     } finally {
-      setIsVerifyingAI(false);
+      setActionLoading(false);
     }
   };
 
-  const handleSubmitResolution = async (e) => {
+  const handleRequestInfo = async (e) => {
     e.preventDefault();
+    if (!infoText.trim()) return;
     setActionLoading(true);
     try {
-      await api.post(`/complaints/${id}/resolve`, {
-        notes: resolutionNotes,
-        images: [resolutionPhotoUrl],
+      await api.post(`/complaints/${id}/comment`, {
+        message: infoText,
+        requestMoreInfo: true,
       });
+      setInfoText('');
+      setInfoModalOpen(false);
+      setStatusMessage('Information request sent to citizen.');
       await fetchComplaint();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to submit resolution');
+      alert(err.response?.data?.message || 'Could not send request');
     } finally {
       setActionLoading(false);
     }
   };
 
   if (loading) {
-    return <div className="p-12 text-center text-xs text-slate-400">Loading workbench...</div>;
+    return <div className="p-10 text-center text-xs text-slate-400">Loading complaint...</div>;
   }
 
   if (error || !complaint) {
     return (
-      <div className="p-8 sm:p-12 text-center bg-white rounded-2xl border border-slate-200 space-y-3">
+      <div className="p-6 text-center bg-white rounded-2xl border border-slate-200 m-4 space-y-2">
         <AlertTriangle className="w-8 h-8 text-rose-500 mx-auto" />
-        <h4 className="font-bold text-slate-800">Complaint Not Found</h4>
-        <Link to="/authority/complaints" className="text-xs text-civic-600 font-bold hover:underline">
-          &larr; Return to Triage Queue
+        <div className="font-bold text-sm text-slate-800">Complaint not found</div>
+        <Link to="/authority/complaints" className="text-xs font-bold text-authority-700 hover:underline">
+          Back to queue
         </Link>
       </div>
     );
   }
 
+  const citizenPhoto = complaint.evidence?.[0];
+  const hasAfterPhoto = Boolean(afterUrl || complaint.resolutionEvidence?.images?.length > 0);
+  const afterPhotoDisplay = complaint.resolutionEvidence?.images?.[0] || afterUrl;
+
   return (
-    <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-1">
-          <Link
-            to="/authority/complaints"
-            className="text-xs font-bold text-slate-500 hover:text-civic-700 inline-flex items-center gap-1.5 py-1 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Triage Queue
-          </Link>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">{complaint.complaintId}</h1>
-            <StatusBadge status={complaint.status} />
-            <SeverityBadge severity={complaint.severity} />
+    <div className="space-y-4">
+      <PageHeader
+        eyebrow="CIVICAI · AUTHORITY"
+        title={complaint.complaintId}
+        subtitle={`${complaint.category} · ${complaint.status.replace('_', ' ').toLowerCase()}`}
+        variant="authority"
+        backTo="/authority/complaints"
+        backLabel="Queue"
+      />
+
+      <div className="px-4 sm:px-0 space-y-3 max-w-2xl">
+        {statusMessage && (
+          <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-medium">
+            {statusMessage}
           </div>
-        </div>
+        )}
 
-        {/* Quick Lifecycle Action Triggers */}
-        <div className="flex flex-wrap items-center gap-2 pt-1 sm:pt-0">
-          {complaint.status === 'SUBMITTED' && (
+        {/* Quick Status Transition Strip */}
+        {['SUBMITTED', 'AI_ANALYZED', 'ASSIGNED', 'ACCEPTED', 'REOPENED'].includes(complaint.status) && (
+          <div className="flex flex-wrap gap-2">
+            {['SUBMITTED', 'AI_ANALYZED'].includes(complaint.status) && (
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => handleLifecycleChange('ACCEPTED', 'Accepted by officer')}
+                className="px-3.5 py-2 bg-white border border-slate-300 text-slate-800 font-bold text-xs rounded-xl hover:bg-slate-50"
+              >
+                Accept case
+              </button>
+            )}
             <button
-              onClick={() => handleUpdateStatus('ACCEPTED', 'Complaint accepted by department officer')}
+              type="button"
               disabled={actionLoading}
-              className="flex-1 sm:flex-none px-3.5 py-2.5 bg-civic-600 hover:bg-civic-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 active-press"
+              onClick={() => handleLifecycleChange('IN_PROGRESS', 'Field work started')}
+              className="px-3.5 py-2 bg-white border border-slate-300 text-slate-800 font-bold text-xs rounded-xl hover:bg-slate-50"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Accept Complaint</span>
+              Start work
             </button>
-          )}
+          </div>
+        )}
 
-          {['SUBMITTED', 'ACCEPTED', 'ASSIGNED'].includes(complaint.status) && (
-            <button
-              onClick={() => setAssignModalOpen(true)}
-              className="flex-1 sm:flex-none px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 active-press"
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>{complaint.officerId ? 'Reassign' : 'Assign Officer'}</span>
-            </button>
-          )}
+        {/* AI analysis (advisory) */}
+        <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-1 shadow-2xs">
+          <h2 className="text-xs font-bold text-slate-500">AI analysis (advisory)</h2>
+          <div className="text-sm font-bold text-slate-900">
+            {complaint.aiAnalysis?.suggestedCategory || complaint.category},{' '}
+            {(complaint.aiAnalysis?.estimatedSeverity || complaint.severity).toLowerCase()} severity
+          </div>
+          <div className="text-xs text-slate-500">
+            Confidence {complaint.aiAnalysis?.confidence || 91}%
+          </div>
+        </section>
 
-          {['ACCEPTED', 'ASSIGNED', 'REOPENED'].includes(complaint.status) && (
-            <button
-              onClick={() => handleUpdateStatus('IN_PROGRESS', 'Field crew deployed on-site')}
-              disabled={actionLoading}
-              className="flex-1 sm:flex-none px-3.5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 active-press"
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>Start Work</span>
-            </button>
-          )}
+        {/* Evidence Card */}
+        <section className="space-y-2">
+          <h2 className="text-sm font-bold text-slate-900">Evidence</h2>
+          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 shadow-2xs">
+            <div className="p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-bold text-slate-900">Citizen photo</div>
+                <div className="text-xs text-slate-500">Before repair</div>
+              </div>
+              {citizenPhoto?.url ? (
+                <a
+                  href={citizenPhoto.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs font-bold text-authority-700 hover:underline"
+                >
+                  View photo
+                </a>
+              ) : (
+                <span className="text-xs text-slate-400">Text report</span>
+              )}
+            </div>
 
-          {complaint.status !== 'ESCALATION_REQUIRED' && (
-            <button
-              onClick={() => handleUpdateStatus('ESCALATION_REQUIRED', 'Escalated by zonal supervisor')}
-              disabled={actionLoading}
-              className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs rounded-xl transition-colors active-press"
-            >
-              Flag Escalation
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Timeline */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
-        <Timeline currentStatus={complaint.status} />
-      </div>
-
-      {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
-        {/* Left Column (8 cols) */}
-        <div className="lg:col-span-8 space-y-4 sm:space-y-6">
-          {/* Issue Details */}
-          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3 sm:space-y-4">
-            <h3 className="text-base sm:text-lg font-bold text-slate-900">{complaint.title}</h3>
-            <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
-              {complaint.description}
-            </p>
-
-            {complaint.evidence && complaint.evidence.length > 0 && (
-              <div className="pt-2">
-                <span className="text-xs font-bold text-slate-700 block mb-2">Citizen Uploaded Evidence:</span>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
-                  {complaint.evidence.map((ev, i) => (
-                    <div key={i} className="h-28 sm:h-32 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
-                      <img src={ev.url} alt="Evidence" className="w-full h-full object-cover" />
-                    </div>
-                  ))}
+            <div className="p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-bold text-slate-900">After photo</div>
+                <div className="text-xs text-slate-500">
+                  {hasAfterPhoto ? 'Ready for review' : 'Not uploaded yet'}
                 </div>
+              </div>
+              {hasAfterPhoto ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  Uploaded
+                </span>
+              ) : (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                  Pending
+                </span>
+              )}
+            </div>
+
+            {afterPhotoDisplay && (
+              <div className="p-3">
+                <img
+                  src={afterPhotoDisplay}
+                  alt="After repair proof"
+                  className="w-full h-40 object-cover rounded-xl border border-slate-200"
+                />
               </div>
             )}
           </div>
+        </section>
 
-          {/* AI Analysis Component */}
-          <AICallout analysis={complaint.aiAnalysis} />
+        {/* Primary Action Stack matching Screen 20 */}
+        <div className="space-y-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => setUploadModalOpen(true)}
+            className="w-full py-3.5 bg-authority-700 hover:bg-authority-800 text-white font-bold text-sm rounded-xl transition-colors active-press"
+          >
+            Upload resolution evidence
+          </button>
 
-          {/* SECTION: Upload Resolution Proof */}
-          {['IN_PROGRESS', 'REOPENED', 'ACCEPTED', 'ASSIGNED'].includes(complaint.status) && (
-            <div className="bg-gradient-to-br from-emerald-50/70 via-sky-50/40 to-white p-4 sm:p-6 rounded-2xl border-2 border-emerald-300 shadow-xs space-y-4 sm:space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-emerald-200">
-                <div className="flex items-center gap-2">
-                  <div className="p-2 bg-emerald-600 text-white rounded-xl">
-                    <CheckCircle2 className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">
-                      Resolution Proof Submission
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Upload after-repair photographic proof. AI advisory will compare with original evidence.
-                    </p>
-                  </div>
-                </div>
-              </div>
+          <button
+            type="button"
+            disabled={actionLoading}
+            onClick={handleMarkResolved}
+            className="w-full py-3 bg-white hover:bg-slate-50 text-authority-700 border border-slate-300 font-bold text-sm rounded-xl transition-colors"
+          >
+            Mark resolved
+          </button>
 
-              <form onSubmit={handleSubmitResolution} className="space-y-3.5 sm:space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    After-Repair Evidence Image URL
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={resolutionPhotoUrl}
-                    onChange={(e) => setResolutionPhotoUrl(e.target.value)}
-                    placeholder="https://... after-repair photo"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
-                  />
-                  {resolutionPhotoUrl && (
-                    <div className="mt-2 h-32 sm:h-36 w-48 sm:w-56 rounded-xl overflow-hidden border border-slate-200">
-                      <img src={resolutionPhotoUrl} alt="After Repair" className="w-full h-full object-cover" />
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Technical Remediation Notes
-                  </label>
-                  <textarea
-                    rows="3"
-                    required
-                    value={resolutionNotes}
-                    onChange={(e) => setResolutionNotes(e.target.value)}
-                    placeholder="Describe specific work performed..."
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
-                  />
-                </div>
-
-                {/* AI Advisory Verification Button */}
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleRunAIVerification}
-                    disabled={isVerifyingAI}
-                    className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-slate-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center justify-center gap-1.5 active-press"
-                  >
-                    <Sparkles className="w-4 h-4 text-indigo-600" />
-                    <span>{isVerifyingAI ? 'Analyzing...' : 'Run AI Pre-Verification Check'}</span>
-                  </button>
-                </div>
-
-                {/* AI Verification Output Banner */}
-                {aiAdvisoryResult && (
-                  <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-indigo-200 text-xs space-y-1.5 shadow-2xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                        AI Advisory Verdict:
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">
-                        {aiAdvisoryResult.advisoryStatus} ({aiAdvisoryResult.confidence}%)
-                      </span>
-                    </div>
-                    <p className="text-slate-600 italic leading-relaxed">
-                      "{aiAdvisoryResult.analysisNotes}"
-                    </p>
-                  </div>
-                )}
-
-                <div className="pt-2 border-t border-emerald-100 flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={actionLoading}
-                    className="w-full sm:w-auto px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 active-press"
-                  >
-                    {actionLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <CheckCircle2 className="w-4 h-4" />
-                    )}
-                    <span>Submit & Prompt Citizen Verification</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
-
-          {/* Audit History Log */}
-          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3 sm:space-y-4">
-            <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              Departmental Audit Log
-            </h4>
-            <div className="space-y-3">
-              {history.map((h, i) => (
-                <div key={i} className="flex items-start gap-3 text-xs border-b border-slate-100 pb-2.5 last:border-0">
-                  <div className="w-2 h-2 rounded-full bg-slate-400 mt-1.5 flex-shrink-0" />
-                  <div className="space-y-0.5 flex-1">
-                    <div className="font-bold text-slate-800">{h.action}</div>
-                    <div className="text-slate-600">{h.notes}</div>
-                    <div className="text-[10px] text-slate-400">
-                      By: {h.performedBy?.name} • {new Date(h.createdAt).toLocaleString()}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column (4 cols) */}
-        <div className="lg:col-span-4 space-y-4 sm:space-y-6">
-          {/* Metadata Card */}
-          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3 sm:space-y-4 text-xs">
-            <h4 className="font-bold text-slate-900 border-b border-slate-100 pb-2">Case Summary</h4>
-
-            <div className="space-y-2">
-              <div>
-                <span className="text-slate-400 block text-[11px]">Reporting Citizen:</span>
-                <span className="font-bold text-slate-800">{complaint.citizenId?.name}</span>
-                <span className="text-slate-500 block text-[11px]">{complaint.citizenId?.phone}</span>
-              </div>
-
-              <div>
-                <span className="text-slate-400 block text-[11px]">Department:</span>
-                <span className="font-bold text-slate-800">
-                  {complaint.departmentId?.name || 'Public Works Department'}
-                </span>
-              </div>
-
-              <div>
-                <span className="text-slate-400 block text-[11px]">Assigned Officer:</span>
-                <span className="font-bold text-civic-700">
-                  {complaint.officerId
-                    ? `${complaint.officerId.name} (${complaint.officerId.badgeId || 'Badge 104'})`
-                    : 'Unassigned'}
-                </span>
-              </div>
-
-              <div>
-                <span className="text-slate-400 block text-[11px]">Reported At:</span>
-                <span className="font-medium text-slate-700">
-                  {new Date(complaint.createdAt).toLocaleString()}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Location Map */}
-          <div className="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-xs space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-              <MapPin className="w-4 h-4 text-civic-600" />
-              <span>Location Coordinates</span>
-            </div>
-            <p className="text-[11px] text-slate-500 line-clamp-1">
-              {complaint.location?.landmark || complaint.location?.address}
-            </p>
-            <div className="rounded-xl overflow-hidden border border-slate-200 h-48 sm:h-56">
-              <LeafletMap
-                center={[complaint.location?.latitude || 28.6139, complaint.location?.longitude || 77.2090]}
-                zoom={14}
-                selectedPosition={[complaint.location?.latitude || 28.6139, complaint.location?.longitude || 77.2090]}
-                height="100%"
-              />
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setInfoModalOpen(true)}
+            className="w-full py-3 bg-white hover:bg-slate-50 text-authority-700 border border-slate-300 font-bold text-sm rounded-xl transition-colors"
+          >
+            Request more information
+          </button>
         </div>
       </div>
 
-      {/* Assign Officer Modal (Bottom sheet on mobile) */}
-      {assignModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
-          <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-base sm:text-lg font-bold text-slate-900">Assign Field Officer</h3>
-            <p className="text-xs text-slate-600">
-              Select an officer to inspect and perform remediation on this complaint.
-            </p>
-
-            <form onSubmit={handleAssignOfficer} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Choose Officer
-                </label>
-                <select
-                  required
-                  value={selectedOfficerId}
-                  onChange={(e) => setSelectedOfficerId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-civic-500 bg-white"
-                >
-                  <option value="">Select from active roster...</option>
-                  {officers.map((off) => (
-                    <option key={off._id} value={off._id}>
-                      {off.name} ({off.designation || 'Field Officer'}) - {off.department?.code || 'GMMC'}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 pb-safe">
-                <button
-                  type="button"
-                  onClick={() => setAssignModalOpen(false)}
-                  className="px-4 py-2.5 border border-slate-200 text-slate-700 font-bold text-xs rounded-xl hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading || !selectedOfficerId}
-                  className="px-5 py-2.5 bg-civic-600 hover:bg-civic-700 text-white font-bold text-xs rounded-xl shadow-xs"
-                >
-                  {actionLoading ? 'Assigning...' : 'Confirm Assignment'}
-                </button>
-              </div>
-            </form>
+      {/* Upload Resolution Proof Modal */}
+      <ModalDialog
+        open={uploadModalOpen}
+        onClose={() => setUploadModalOpen(false)}
+        title="Upload resolution evidence"
+        subtitle="Attach after-repair photo and remediation notes"
+      >
+        <form onSubmit={handleUploadResolutionProof} className="space-y-3.5">
+          <div className="civic-field">
+            <label htmlFor="after-file" className="block text-xs font-bold text-slate-700 mb-1">
+              Upload photo file
+            </label>
+            <input
+              id="after-file"
+              type="file"
+              accept="image/*"
+              onChange={(e) => setAfterFile(e.target.files?.[0] || null)}
+              className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-authority-50 file:text-authority-700 file:font-bold"
+            />
           </div>
-        </div>
-      )}
+
+          <div className="civic-field">
+            <label htmlFor="after-url" className="block text-xs font-bold text-slate-700 mb-1">
+              Or paste photo URL
+            </label>
+            <input
+              id="after-url"
+              type="url"
+              value={afterUrl}
+              onChange={(e) => setAfterUrl(e.target.value)}
+              placeholder="https://..."
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300"
+            />
+          </div>
+
+          <div className="civic-field">
+            <label htmlFor="res-notes" className="block text-xs font-bold text-slate-700 mb-1">
+              Work notes
+            </label>
+            <textarea
+              id="res-notes"
+              rows="3"
+              required
+              value={resolutionNotes}
+              onChange={(e) => setResolutionNotes(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setUploadModalOpen(false)}
+              className="px-4 py-2 text-xs font-bold border border-slate-300 rounded-xl"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={actionLoading}
+              className="px-5 py-2 text-xs font-bold text-white bg-authority-700 rounded-xl"
+            >
+              {actionLoading ? 'Saving...' : 'Save evidence'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* Request More Information Modal */}
+      <ModalDialog
+        open={infoModalOpen}
+        onClose={() => setInfoModalOpen(false)}
+        title="Request more information"
+        subtitle={`Message will notify the reporting citizen (${complaint.complaintId})`}
+      >
+        <form onSubmit={handleRequestInfo} className="space-y-3">
+          <div className="civic-field">
+            <label htmlFor="info-msg" className="block text-xs font-bold text-slate-700 mb-1">
+              Question or note
+            </label>
+            <textarea
+              id="info-msg"
+              rows="3"
+              required
+              autoFocus
+              value={infoText}
+              onChange={(e) => setInfoText(e.target.value)}
+              placeholder="e.g. Please share a clearer photo or nearby pole number."
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setInfoModalOpen(false)}
+              className="px-4 py-2 text-xs font-bold border border-slate-300 rounded-xl"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={actionLoading}
+              className="px-5 py-2 text-xs font-bold text-white bg-authority-700 rounded-xl"
+            >
+              {actionLoading ? 'Sending...' : 'Send request'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 }

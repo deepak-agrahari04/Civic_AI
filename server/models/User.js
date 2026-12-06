@@ -64,6 +64,30 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    city: {
+      type: String,
+      default: 'Greater Noida',
+      trim: true,
+    },
+    onDuty: {
+      type: Boolean,
+      default: true,
+    },
+    preferences: {
+      statusUpdates: { type: Boolean, default: true },
+      officerComments: { type: Boolean, default: true },
+      locationAccess: { type: Boolean, default: true },
+      evidenceVisibility: {
+        type: String,
+        enum: ['officials', 'anonymized'],
+        default: 'officials',
+      },
+      language: {
+        type: String,
+        enum: ['en', 'hi'],
+        default: 'en',
+      },
+    },
     isActive: {
       type: Boolean,
       default: true,

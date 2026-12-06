@@ -1,212 +1,149 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
-import {
-  Users,
-  Flame,
-  Cpu,
-  Building2,
-  ShieldAlert,
-  ArrowRight,
-  TrendingUp,
-  Clock,
-  CheckCircle2,
-} from 'lucide-react';
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from 'recharts';
-
-const COLORS = ['#0ea5e9', '#3b82f6', '#8b5cf6', '#ec4899', '#f97316', '#10b981'];
+import PageHeader from '../../components/PageHeader';
+import { ChevronRight } from 'lucide-react';
 
 export default function AdminDashboard() {
-  const [data, setData] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchAdminData();
+    api
+      .get('/analytics')
+      .then((res) => setAnalytics(res.data))
+      .catch((err) => console.error('Failed to load admin analytics:', err))
+      .finally(() => setLoading(false));
   }, []);
 
-  const fetchAdminData = async () => {
-    try {
-      const res = await api.get('/analytics');
-      setData(res.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const kpis = analytics?.kpis || {};
+  const statusMap = {};
+  (analytics?.statusDistribution || []).forEach((s) => {
+    statusMap[s.name] = s.count;
+  });
 
-  const kpis = data?.kpis || {};
-  const catDist = data?.categoryDistribution || [];
-  const monthlyTrends = data?.monthlyTrends || [];
+  const submittedCount =
+    (statusMap.SUBMITTED || 0) +
+    (statusMap.AI_ANALYZED || 0) +
+    (statusMap.ASSIGNED || 0) +
+    (statusMap.ACCEPTED || 0);
+  const inProgressCount =
+    (statusMap.IN_PROGRESS || 0) +
+    (statusMap.REOPENED || 0) +
+    (statusMap.ESCALATION_REQUIRED || 0);
+  const resolvedCount = (statusMap.RESOLVED || 0) + (statusMap.CITIZEN_VERIFICATION || 0);
+  const closedCount = statusMap.CLOSED || 0;
+
+  const statusRows = [
+    { label: 'Submitted', count: submittedCount, color: 'bg-sky-600' },
+    { label: 'In progress', count: inProgressCount, color: 'bg-amber-600' },
+    { label: 'Resolved', count: resolvedCount, color: 'bg-emerald-600' },
+    { label: 'Closed', count: closedCount, color: 'bg-admin-700' },
+  ];
+  const maxStatusCount = Math.max(...statusRows.map((r) => r.count), 1);
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      {/* Header */}
-      <div className="bg-slate-950 text-white rounded-2xl p-5 sm:p-8 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6 border border-slate-800">
-        <div className="space-y-1.5 sm:space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-950/80 text-amber-400 text-xs font-bold border border-amber-800/60">
-            <Building2 className="w-3.5 h-3.5" />
-            Metropolitan Administrative Headquarters
+    <div className="space-y-4">
+      <PageHeader
+        eyebrow="CIVICAI · ADMIN"
+        title="Admin overview"
+        subtitle="All departments · live data"
+        variant="admin"
+      />
+
+      <div className="px-4 sm:px-0 space-y-4">
+        {loading ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-400">
+            Loading platform overview...
           </div>
-          <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight">
-            Municipal Command & Analytics
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-400 max-w-xl">
-            City-wide oversight of municipal maintenance, AI routing telemetry, spatial hotspots, and inter-departmental SLA compliance.
-          </p>
-        </div>
-
-        <div className="flex gap-2 sm:gap-3">
-          <Link
-            to="/admin/analytics"
-            className="flex-1 sm:flex-none px-3.5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow-xs transition-colors flex items-center justify-center gap-1.5"
-          >
-            <Flame className="w-4 h-4" />
-            <span>Hotspots</span>
-          </Link>
-          <Link
-            to="/admin/ai-monitor"
-            className="flex-1 sm:flex-none px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-sky-400 font-bold rounded-xl text-xs border border-slate-700 transition-colors flex items-center justify-center gap-1.5"
-          >
-            <Cpu className="w-4 h-4" />
-            <span>AI Telemetry</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Grievances</div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">{kpis.totalComplaints || 0}</div>
-          <div className="text-[10px] sm:text-[11px] text-slate-400 mt-1">Logged in zones</div>
-        </div>
-
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="text-xs font-bold text-amber-600 uppercase tracking-wider">Escalated Tickets</div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-amber-700 mt-1">{kpis.escalatedComplaints || 1}</div>
-          <div className="text-[10px] sm:text-[11px] text-rose-600 font-semibold mt-1">SLA breached</div>
-        </div>
-
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="text-xs font-bold text-civic-600 uppercase tracking-wider">Active Officers</div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-civic-700 mt-1">{kpis.totalOfficers || 2}</div>
-          <div className="text-[10px] sm:text-[11px] text-slate-400 mt-1">5 departments</div>
-        </div>
-
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="text-xs font-bold text-emerald-600 uppercase tracking-wider">Avg Resolution</div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-1">{kpis.avgResolutionHours || 28}h</div>
-          <div className="text-[10px] sm:text-[11px] text-emerald-600 font-semibold mt-1">Citizen confirmed</div>
-        </div>
-      </div>
-
-      {/* Quick Nav Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <Link
-          to="/admin/analytics"
-          className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-amber-400 transition-all group flex items-start gap-3 sm:gap-4 active-press"
-        >
-          <div className="p-2.5 sm:p-3 bg-amber-50 text-amber-700 rounded-xl group-hover:scale-105 transition-transform flex-shrink-0">
-            <Flame className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div>
-            <h4 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1">
-              Civic Hotspot Center <ArrowRight className="w-3.5 h-3.5" />
-            </h4>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Analyze spatial complaint clusters and recurring infrastructure bottlenecks.
-            </p>
-          </div>
-        </Link>
-
-        <Link
-          to="/admin/ai-monitor"
-          className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-sky-400 transition-all group flex items-start gap-3 sm:gap-4 active-press"
-        >
-          <div className="p-2.5 sm:p-3 bg-sky-50 text-sky-700 rounded-xl group-hover:scale-105 transition-transform flex-shrink-0">
-            <Cpu className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div>
-            <h4 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1">
-              AI Activity & Telemetry <ArrowRight className="w-3.5 h-3.5" />
-            </h4>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Inspect model inference speeds, classification confidence, and duplicate detection hit rates.
-            </p>
-          </div>
-        </Link>
-
-        <Link
-          to="/admin/authorities"
-          className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-purple-400 transition-all group flex items-start gap-3 sm:gap-4 active-press"
-        >
-          <div className="p-2.5 sm:p-3 bg-purple-50 text-purple-700 rounded-xl group-hover:scale-105 transition-transform flex-shrink-0">
-            <Building2 className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div>
-            <h4 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1">
-              Departments & Roster <ArrowRight className="w-3.5 h-3.5" />
-            </h4>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Manage municipal corporation entities, categories, and field officer badge allocations.
-            </p>
-          </div>
-        </Link>
-      </div>
-
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3 sm:space-y-4">
-          <h3 className="text-xs sm:text-sm font-bold text-slate-900">City-Wide 6-Month Influx Trends</h3>
-          <div className="h-56 sm:h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthlyTrends}>
-                <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} />
-                <Tooltip />
-                <Bar dataKey="reported" fill="#f59e0b" radius={[4, 4, 0, 0]} name="Complaints Inflow" />
-                <Bar dataKey="resolved" fill="#10b981" radius={[4, 4, 0, 0]} name="Resolved & Closed" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3 sm:space-y-4">
-          <h3 className="text-xs sm:text-sm font-bold text-slate-900">Issue Distribution Across Categories</h3>
-          <div className="h-56 sm:h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={catDist}
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={65}
-                  fill="#8884d8"
-                  dataKey="count"
-                  nameKey="name"
+        ) : (
+          <>
+            {/* 2x2 Summary Metrics */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {[
+                { label: 'Users', value: kpis.totalUsers ?? 0, to: '/admin/users' },
+                { label: 'Officers', value: kpis.totalOfficers ?? 0, to: '/admin/officers' },
+                { label: 'Authorities', value: kpis.totalAuthorities ?? 0, to: '/admin/authorities' },
+                { label: 'Complaints', value: kpis.totalComplaints ?? 0, to: '/admin/complaints' },
+              ].map((item) => (
+                <Link
+                  key={item.label}
+                  to={item.to}
+                  className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-2xs hover:border-slate-300 transition-colors"
                 >
-                  {catDist.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-                <Legend wrapperStyle={{ fontSize: '10px' }} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+                  <div className="text-xl font-extrabold text-slate-900">{item.value}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">{item.label}</div>
+                </Link>
+              ))}
+            </div>
+
+            {/* By Status */}
+            <section className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+              <h2 className="text-sm font-bold text-slate-900">By status</h2>
+              <div className="space-y-2.5">
+                {statusRows.map((row) => {
+                  const pct = Math.round((row.count / maxStatusCount) * 100);
+                  return (
+                    <div key={row.label} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-slate-700">{row.label}</span>
+                        <span className="font-bold text-slate-900">{row.count}</span>
+                      </div>
+                      <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${row.color} transition-all duration-300`}
+                          style={{ width: `${row.count > 0 ? Math.max(pct, 6) : 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Needs Attention */}
+            <section className="space-y-2">
+              <h2 className="text-sm font-bold text-slate-900">Needs attention</h2>
+              <div className="space-y-2">
+                <Link
+                  to="/admin/complaints?status=ESCALATION_REQUIRED"
+                  className="flex items-center justify-between bg-white rounded-xl border border-slate-200 p-3.5 hover:border-slate-300 transition-colors"
+                >
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">Escalations</div>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      Past SLA · {kpis.escalatedComplaints ?? 0} open
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                      {kpis.escalatedComplaints ?? 0}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </div>
+                </Link>
+
+                <Link
+                  to="/admin/complaints"
+                  className="flex items-center justify-between bg-white rounded-xl border border-slate-200 p-3.5 hover:border-slate-300 transition-colors"
+                >
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">Possible duplicates</div>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      Awaiting review · {kpis.possibleDuplicatesCount ?? 0} flagged
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                      {kpis.possibleDuplicatesCount ?? 0}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </div>
+                </Link>
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </div>
   );

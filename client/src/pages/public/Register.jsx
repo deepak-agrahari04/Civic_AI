@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { ShieldCheck, User, Mail, Lock, Phone, ArrowRight, AlertCircle } from 'lucide-react';
+import PageHeader from '../../components/PageHeader';
+import { Eye, EyeOff, AlertCircle } from 'lucide-react';
 
 export default function Register() {
   const { register } = useAuth();
@@ -10,24 +11,27 @@ export default function Register() {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
+    phone: '',
     password: '',
     confirmPassword: '',
-    phone: '',
-    role: 'citizen',
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
+    if (formData.password.length < 6) {
+      return setError('Password must be at least 6 characters.');
+    }
     if (formData.password !== formData.confirmPassword) {
-      return setError('Passwords do not match');
+      return setError('Passwords do not match.');
     }
 
     setLoading(true);
@@ -35,143 +39,162 @@ export default function Register() {
       await register({
         name: formData.name,
         email: formData.email,
-        password: formData.password,
         phone: formData.phone,
-        role: formData.role,
+        password: formData.password,
+        role: 'citizen',
       });
       navigate('/citizen/dashboard');
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed.');
+      setError(err.response?.data?.message || 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      <div className="max-w-md mx-auto space-y-6">
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 bg-gradient-to-tr from-civic-700 to-sky-500 rounded-2xl mx-auto flex items-center justify-center text-white shadow-md">
-            <ShieldCheck className="w-7 h-7" />
-          </div>
-          <h2 className="text-2xl font-extrabold text-slate-900">Create Citizen Account</h2>
-          <p className="text-xs text-slate-500">
-            Join thousands of active citizens improving public infrastructure
-          </p>
-        </div>
+    <div className="space-y-4">
+      <PageHeader
+        eyebrow="CIVICAI"
+        title="Create account"
+        subtitle="Citizen registration"
+        variant="civic"
+      />
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+      <div className="px-4 sm:px-0 max-w-md">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4 shadow-2xs">
           {error && (
-            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+            <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Full Name</label>
+            <div className="civic-field">
+              <label htmlFor="reg-name" className="block text-xs font-bold text-slate-700 mb-1">
+                Full name
+              </label>
+              <input
+                id="reg-name"
+                name="name"
+                type="text"
+                required
+                autoComplete="name"
+                enterKeyHint="next"
+                value={formData.name}
+                onChange={handleChange}
+                placeholder="Enter full name"
+                className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300"
+              />
+              <div className="error-msg">Error: Full name is required.</div>
+            </div>
+
+            <div className="civic-field">
+              <label htmlFor="reg-email" className="block text-xs font-bold text-slate-700 mb-1">
+                Email
+              </label>
+              <input
+                id="reg-email"
+                name="email"
+                type="email"
+                required
+                autoComplete="username"
+                spellCheck={false}
+                enterKeyHint="next"
+                value={formData.email}
+                onChange={handleChange}
+                placeholder="you@example.com"
+                className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300"
+              />
+              <div className="error-msg">Error: Enter a valid email address.</div>
+            </div>
+
+            <div className="civic-field">
+              <label htmlFor="reg-phone" className="block text-xs font-bold text-slate-700 mb-1">
+                Phone
+              </label>
+              <input
+                id="reg-phone"
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                enterKeyHint="next"
+                value={formData.phone}
+                onChange={handleChange}
+                placeholder="Mobile number"
+                className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300"
+              />
+            </div>
+
+            <div className="civic-field">
+              <label htmlFor="reg-password" className="block text-xs font-bold text-slate-700 mb-0.5">
+                Password
+              </label>
+              <span id="reg-pw-hint" className="block text-[11px] text-slate-500 mb-1">
+                At least 6 characters
+              </span>
               <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <input
-                  type="text"
+                  id="reg-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
-                  name="name"
-                  value={formData.name}
+                  minLength={6}
+                  autoComplete="new-password"
+                  aria-describedby="reg-pw-hint"
+                  enterKeyHint="next"
+                  value={formData.password}
                   onChange={handleChange}
-                  placeholder="e.g. Aditi Sharma"
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-civic-500 focus:border-transparent"
+                  placeholder="••••••••"
+                  className="w-full px-3 pr-10 py-2.5 text-sm rounded-xl border border-slate-300"
                 />
+                <button
+                  type="button"
+                  aria-pressed={showPassword}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-500 hover:text-slate-800"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
+              <div className="error-msg">Error: Password must be at least 6 characters.</div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="email"
-                  required
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  placeholder="aditi@example.com"
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-civic-500 focus:border-transparent"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Mobile Number (Optional)</label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="tel"
-                  name="phone"
-                  value={formData.phone}
-                  onChange={handleChange}
-                  placeholder="+91-9876543210"
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-civic-500 focus:border-transparent"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Password</label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                  <input
-                    type="password"
-                    required
-                    name="password"
-                    value={formData.password}
-                    onChange={handleChange}
-                    placeholder="••••••••"
-                    className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-civic-500 focus:border-transparent"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Confirm</label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                  <input
-                    type="password"
-                    required
-                    name="confirmPassword"
-                    value={formData.confirmPassword}
-                    onChange={handleChange}
-                    placeholder="••••••••"
-                    className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-civic-500 focus:border-transparent"
-                  />
-                </div>
-              </div>
+            <div className="civic-field">
+              <label htmlFor="reg-confirm" className="block text-xs font-bold text-slate-700 mb-1">
+                Confirm password
+              </label>
+              <input
+                id="reg-confirm"
+                name="confirmPassword"
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={6}
+                autoComplete="new-password"
+                enterKeyHint="done"
+                value={formData.confirmPassword}
+                onChange={handleChange}
+                placeholder="Repeat password"
+                className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300"
+              />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-2 py-2.5 bg-civic-600 hover:bg-civic-700 text-white font-bold rounded-lg text-sm transition-colors shadow-xs flex items-center justify-center gap-2"
+              className="w-full py-3 bg-civic-700 hover:bg-civic-800 text-white font-bold text-sm rounded-xl transition-colors active-press"
             >
-              {loading ? (
-                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <>
-                  <span>Create Account</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
+              {loading ? 'Creating account...' : 'Register'}
             </button>
-          </form>
 
-          <div className="text-center text-xs text-slate-500 pt-2 border-t border-slate-100">
-            Already registered?{' '}
-            <Link to="/login" className="text-civic-600 font-bold hover:underline">
-              Sign in here
+            <Link
+              to="/login"
+              className="w-full py-2.5 bg-white hover:bg-slate-50 text-civic-800 border border-slate-300 font-bold text-sm rounded-xl transition-colors flex items-center justify-center"
+            >
+              I already have an account
             </Link>
-          </div>
+          </form>
         </div>
       </div>
     </div>

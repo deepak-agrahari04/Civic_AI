@@ -1,183 +1,276 @@
-import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
+import PageHeader from '../../components/PageHeader';
 import StatusBadge from '../../components/StatusBadge';
-import SeverityBadge from '../../components/SeverityBadge';
-import { Search, Filter, Eye, ShieldAlert, ArrowRight, User, MapPin } from 'lucide-react';
+import ModalDialog from '../../components/ModalDialog';
+import { formatRelativeAge } from '../../utils/dateUtils';
+import { Search, SlidersHorizontal, AlertTriangle } from 'lucide-react';
+
+function isOverdue(complaint) {
+  if (['RESOLVED', 'CLOSED', 'CITIZEN_VERIFICATION'].includes(complaint.status)) return false;
+  if (complaint.status === 'ESCALATION_REQUIRED') return true;
+  const slaHours = complaint.departmentId?.slaHoursDefault || 48;
+  const ageHours = (Date.now() - new Date(complaint.createdAt).getTime()) / (1000 * 60 * 60);
+  return ageHours > slaHours;
+}
 
 export default function AdminComplaints() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialStatus = searchParams.get('status') || 'all';
+
   const [complaints, setComplaints] = useState([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('all');
+
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
+  const [severityFilter, setSeverityFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+
+  const fetchComplaints = () => {
+    setLoading(true);
+    const params = { limit: 100 };
+    if (statusFilter !== 'all') params.status = statusFilter;
+    if (severityFilter !== 'all') params.severity = severityFilter;
+    if (categoryFilter !== 'all') params.category = categoryFilter;
+
+    api
+      .get('/complaints', { params })
+      .then((res) => {
+        const list = res.data.data || [];
+        setComplaints(list);
+        setTotal(res.data.total ?? list.length);
+      })
+      .catch((err) => console.error('Failed to load complaints:', err))
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
     fetchComplaints();
-  }, [statusFilter]);
-
-  const fetchComplaints = async () => {
-    setLoading(true);
-    try {
-      const params = {};
-      if (statusFilter !== 'all') params.status = statusFilter;
-      const res = await api.get('/complaints', { params });
-      setComplaints(res.data.data || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [statusFilter, severityFilter, categoryFilter]);
 
   const filtered = complaints.filter((c) => {
-    if (!searchTerm) return true;
-    const term = searchTerm.toLowerCase();
+    if (!searchTerm.trim()) return true;
+    const q = searchTerm.toLowerCase();
     return (
-      c.complaintId.toLowerCase().includes(term) ||
-      c.title.toLowerCase().includes(term) ||
-      c.category.toLowerCase().includes(term) ||
-      (c.location?.address && c.location.address.toLowerCase().includes(term))
+      c.complaintId?.toLowerCase().includes(q) ||
+      c.title?.toLowerCase().includes(q) ||
+      c.category?.toLowerCase().includes(q) ||
+      c.location?.landmark?.toLowerCase().includes(q) ||
+      c.location?.address?.toLowerCase().includes(q) ||
+      c.assignedOfficer?.name?.toLowerCase().includes(q) ||
+      c.departmentId?.name?.toLowerCase().includes(q)
     );
   });
 
-  return (
-    <div className="space-y-4 sm:space-y-6">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">City-Wide Complaints Registry</h1>
-        <p className="text-xs text-slate-500">Universal audit log of all civic issues across all municipal zones and statuses</p>
-      </div>
+  const showingEscalations = statusFilter === 'ESCALATION_REQUIRED';
 
-      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row gap-3 items-center justify-between">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+  const toggleEscalations = () => {
+    const next = showingEscalations ? 'all' : 'ESCALATION_REQUIRED';
+    setStatusFilter(next);
+    if (next === 'all') {
+      searchParams.delete('status');
+    } else {
+      searchParams.set('status', next);
+    }
+    setSearchParams(searchParams, { replace: true });
+  };
+
+  const categories = [...new Set(complaints.map((c) => c.category).filter(Boolean))];
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        eyebrow="CIVICAI · ADMIN"
+        title="All complaints"
+        subtitle={`${total} total`}
+        variant="admin"
+      />
+
+      <div className="px-4 sm:px-0 space-y-3">
+        {/* Search Bar */}
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <label htmlFor="admin-complaint-search" className="visually-hidden">
+            Search complaints by ID, area, or officer
+          </label>
           <input
-            type="text"
+            id="admin-complaint-search"
+            name="search"
+            type="search"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by ID, keyword, location..."
-            className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            placeholder="ID, area or officer"
+            className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-admin-700"
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Filter className="w-4 h-4 text-slate-400 flex-shrink-0" />
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full sm:w-auto px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white font-medium"
+        {/* Complaint List */}
+        {loading ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-400">
+            Loading complaints...
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500">
+            No matching complaints found.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {filtered.map((item) => {
+              const overdue = isOverdue(item);
+              const metaParts = [
+                item.complaintId,
+                item.departmentId?.name || item.category,
+                item.assignedOfficer?.name || 'Unassigned',
+              ].filter(Boolean);
+
+              return (
+                <Link
+                  key={item._id}
+                  to={`/admin/complaints/${item._id}`}
+                  className="block bg-white rounded-xl border border-slate-200 p-3.5 hover:border-slate-300 transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900 truncate">{item.title}</div>
+                      <div className="text-xs text-slate-500 truncate mt-0.5">
+                        {metaParts.join(' · ')}
+                      </div>
+                    </div>
+                    <StatusBadge status={item.status} overdue={overdue} />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2">
+                    <span className="truncate">
+                      {item.location?.landmark || item.location?.address || 'Greater Noida'}
+                    </span>
+                    <span className="whitespace-nowrap ml-2">{formatRelativeAge(item.createdAt)}</span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Action Buttons */}
+        <div className="grid grid-cols-2 gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => setFilterOpen(true)}
+            className="py-2.5 px-3 rounded-xl bg-admin-700 hover:bg-admin-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
           >
-            <option value="all">All Lifecycle States</option>
-            <option value="SUBMITTED">Submitted</option>
-            <option value="ASSIGNED">Assigned</option>
-            <option value="IN_PROGRESS">In Progress</option>
-            <option value="CITIZEN_VERIFICATION">Needs Verification</option>
-            <option value="RESOLVED">Resolved</option>
-            <option value="CLOSED">Closed</option>
-            <option value="REOPENED">Reopened</option>
-            <option value="ESCALATION_REQUIRED">Escalation Required</option>
-          </select>
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Filter</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleEscalations}
+            className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+              showingEscalations
+                ? 'bg-rose-50 border-rose-300 text-rose-700'
+                : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            <span>{showingEscalations ? 'Show all cases' : 'View escalations'}</span>
+          </button>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="p-8 text-center text-xs text-slate-400">Loading complaints...</div>
-        ) : (
-          <>
-            {/* Desktop Table View */}
-            <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
-                  <tr>
-                    <th className="py-3.5 px-6">ID & Date</th>
-                    <th className="py-3.5 px-6">Issue & Category</th>
-                    <th className="py-3.5 px-6">Citizen</th>
-                    <th className="py-3.5 px-6">Assigned Unit</th>
-                    <th className="py-3.5 px-6">Severity</th>
-                    <th className="py-3.5 px-6">Status</th>
-                    <th className="py-3.5 px-6 text-right">View</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filtered.map((item) => (
-                    <tr key={item._id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3.5 px-6 whitespace-nowrap">
-                        <div className="font-bold text-slate-900">{item.complaintId}</div>
-                        <div className="text-[11px] text-slate-400">
-                          {new Date(item.createdAt).toLocaleDateString()}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-6 max-w-xs">
-                        <div className="font-bold text-slate-800 line-clamp-1">{item.title}</div>
-                        <div className="text-[11px] text-slate-500">{item.category}</div>
-                      </td>
-                      <td className="py-3.5 px-6 whitespace-nowrap text-slate-700">
-                        {item.citizenId?.name || 'Citizen'}
-                      </td>
-                      <td className="py-3.5 px-6 whitespace-nowrap text-slate-700">
-                        {item.officerId?.name || 'Pending Dispatch'}
-                      </td>
-                      <td className="py-3.5 px-6 whitespace-nowrap">
-                        <SeverityBadge severity={item.severity} />
-                      </td>
-                      <td className="py-3.5 px-6 whitespace-nowrap">
-                        <StatusBadge status={item.status} />
-                      </td>
-                      <td className="py-3.5 px-6 text-right whitespace-nowrap">
-                        <Link
-                          to={`/authority/complaints/${item._id}`}
-                          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-lg text-xs transition-colors inline-flex items-center gap-1"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Inspect</span>
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+      <ModalDialog
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        title="Filter complaints"
+        subtitle="Narrow by status, severity, or category"
+      >
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="adm-flt-status" className="block text-xs font-semibold text-slate-700 mb-1">
+              Status
+            </label>
+            <select
+              id="adm-flt-status"
+              name="statusFilter"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+            >
+              <option value="all">All statuses</option>
+              <option value="SUBMITTED">Submitted</option>
+              <option value="AI_ANALYZED">AI Analyzed</option>
+              <option value="ASSIGNED">Assigned</option>
+              <option value="IN_PROGRESS">In Progress</option>
+              <option value="RESOLVED">Resolved</option>
+              <option value="CITIZEN_VERIFICATION">Citizen Verification</option>
+              <option value="CLOSED">Closed</option>
+              <option value="ESCALATION_REQUIRED">Escalated</option>
+            </select>
+          </div>
 
-            {/* Mobile Cards */}
-            <div className="sm:hidden divide-y divide-slate-100">
-              {filtered.map((item) => (
-                <Link
-                  key={item._id}
-                  to={`/authority/complaints/${item._id}`}
-                  className="block p-4 hover:bg-slate-50 active-press transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-black text-slate-900">{item.complaintId}</span>
-                        <span className="text-[10px] text-slate-400">
-                          {new Date(item.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
-                      <h4 className="font-bold text-sm text-slate-900 leading-snug line-clamp-1">{item.title}</h4>
-                      <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                        <User className="w-3 h-3 text-slate-400 flex-shrink-0" />
-                        <span className="truncate">{item.citizenId?.name || 'Citizen'}</span>
-                        <span className="text-slate-300">•</span>
-                        <span className="truncate">{item.officerId?.name || 'Unassigned'}</span>
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap pt-0.5">
-                        <StatusBadge status={item.status} />
-                        <SeverityBadge severity={item.severity} />
-                      </div>
-                    </div>
-                    <div className="flex-shrink-0 self-center">
-                      <div className="p-2 bg-slate-100 rounded-xl text-slate-700">
-                        <Eye className="w-4 h-4" />
-                      </div>
-                    </div>
-                  </div>
-                </Link>
+          <div>
+            <label htmlFor="adm-flt-sev" className="block text-xs font-semibold text-slate-700 mb-1">
+              Severity
+            </label>
+            <select
+              id="adm-flt-sev"
+              name="severityFilter"
+              value={severityFilter}
+              onChange={(e) => setSeverityFilter(e.target.value)}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+            >
+              <option value="all">All severities</option>
+              <option value="CRITICAL">Critical</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="adm-flt-cat" className="block text-xs font-semibold text-slate-700 mb-1">
+              Category
+            </label>
+            <select
+              id="adm-flt-cat"
+              name="categoryFilter"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+            >
+              <option value="all">All categories</option>
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
               ))}
-            </div>
-          </>
-        )}
-      </div>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter('all');
+                setSeverityFilter('all');
+                setCategoryFilter('all');
+                setFilterOpen(false);
+              }}
+              className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterOpen(false)}
+              className="flex-1 py-2.5 rounded-xl bg-admin-700 hover:bg-admin-800 text-white text-xs font-bold"
+            >
+              Apply
+            </button>
+          </div>
+        </div>
+      </ModalDialog>
     </div>
   );
 }

@@ -1,25 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../../services/api';
+import PageHeader from '../../components/PageHeader';
 import Timeline from '../../components/Timeline';
-import StatusBadge from '../../components/StatusBadge';
-import SeverityBadge from '../../components/SeverityBadge';
-import AICallout from '../../components/AICallout';
+import ModalDialog from '../../components/ModalDialog';
 import LeafletMap from '../../components/LeafletMap';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  AlertTriangle,
-  RotateCcw,
-  Sparkles,
-  MapPin,
-  Calendar,
-  User,
-  Shield,
-  Star,
-  MessageSquare,
-  Clock,
-} from 'lucide-react';
+import { formatRelativeAge } from '../../utils/dateUtils';
+import { AlertTriangle, CheckCircle2, Star } from 'lucide-react';
 
 export default function CitizenComplaintDetail() {
   const { id } = useParams();
@@ -28,17 +15,17 @@ export default function CitizenComplaintDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Verification & Reopen Modals
+  // Modals
+  const [commentModalOpen, setCommentModalOpen] = useState(false);
+  const [evidenceModalOpen, setEvidenceModalOpen] = useState(false);
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
+
+  const [commentText, setCommentText] = useState('');
   const [rating, setRating] = useState(5);
   const [feedbackComments, setFeedbackComments] = useState('');
   const [reopenReason, setReopenReason] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
-
-  useEffect(() => {
-    fetchComplaint();
-  }, [id]);
 
   const fetchComplaint = async () => {
     setLoading(true);
@@ -46,10 +33,30 @@ export default function CitizenComplaintDetail() {
       const res = await api.get(`/complaints/${id}`);
       setComplaint(res.data.data);
       setHistory(res.data.history || []);
-    } catch (err) {
+    } catch {
       setError('Unable to load complaint details.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchComplaint();
+  }, [id]);
+
+  const handleAddComment = async (e) => {
+    e.preventDefault();
+    if (!commentText.trim()) return;
+    setIsProcessing(true);
+    try {
+      await api.post(`/complaints/${id}/comment`, { message: commentText });
+      setCommentText('');
+      setCommentModalOpen(false);
+      await fetchComplaint();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Could not add comment.');
+    } finally {
+      setIsProcessing(false);
     }
   };
 
@@ -59,7 +66,7 @@ export default function CitizenComplaintDetail() {
     try {
       await api.post(`/complaints/${id}/verify`, {
         rating,
-        comments: feedbackComments || 'Citizen verified and accepted on-ground repair work.',
+        comments: feedbackComments || 'Confirmed resolved.',
       });
       setVerifyModalOpen(false);
       await fetchComplaint();
@@ -75,7 +82,7 @@ export default function CitizenComplaintDetail() {
     setIsProcessing(true);
     try {
       await api.post(`/complaints/${id}/reopen`, {
-        reason: reopenReason || 'Issue persists or remediation incomplete.',
+        reason: reopenReason || 'Issue not resolved.',
       });
       setReopenModalOpen(false);
       await fetchComplaint();
@@ -87,383 +94,318 @@ export default function CitizenComplaintDetail() {
   };
 
   if (loading) {
-    return <div className="p-12 text-center text-xs text-slate-400">Loading complaint details...</div>;
+    return (
+      <div className="p-10 text-center text-xs text-slate-400">Loading complaint details...</div>
+    );
   }
 
   if (error || !complaint) {
     return (
-      <div className="p-8 sm:p-12 text-center space-y-3 bg-white rounded-2xl border border-slate-200">
-        <AlertTriangle className="w-10 h-10 text-rose-500 mx-auto" />
-        <h3 className="font-bold text-slate-800">Complaint Not Found</h3>
-        <p className="text-xs text-slate-500">{error || 'This record does not exist or you do not have permission to view it.'}</p>
-        <Link to="/citizen/complaints" className="inline-block text-xs font-bold text-civic-600 hover:underline">
-          &larr; Back to My Complaints
+      <div className="p-6 text-center space-y-3 bg-white rounded-2xl border border-slate-200 m-4">
+        <AlertTriangle className="w-8 h-8 text-rose-500 mx-auto" />
+        <h2 className="font-bold text-slate-800 text-sm">Complaint not found</h2>
+        <Link to="/citizen/complaints" className="text-xs font-bold text-civic-700 hover:underline">
+          Back to My cases
         </Link>
       </div>
     );
   }
 
-  const isPendingCitizenVerification = complaint.status === 'CITIZEN_VERIFICATION';
-  const hasResolutionEvidence = complaint.resolutionEvidence && (complaint.resolutionEvidence.images?.length > 0 || complaint.resolutionEvidence.notes);
+  // Pick latest officer comment or latest non-submission note
+  const officerComments = history.filter(
+    (h) => h.performedBy?.role === 'officer' || h.performedBy?.role === 'admin' || h.action === 'INFO_REQUESTED'
+  );
+  const latestNote = officerComments[officerComments.length - 1] || history[history.length - 1];
+  const needsVerification = ['CITIZEN_VERIFICATION', 'RESOLVED'].includes(complaint.status);
 
   return (
-    <div className="space-y-4 sm:space-y-6 max-w-5xl mx-auto">
-      {/* Top App Bar Header with Back Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-1">
-          <Link
-            to="/citizen/complaints"
-            className="text-xs font-bold text-slate-500 hover:text-civic-700 inline-flex items-center gap-1.5 py-1 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to My Complaints
-          </Link>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-              {complaint.complaintId}
-            </h1>
-            <StatusBadge status={complaint.status} />
-            <SeverityBadge severity={complaint.severity} />
-          </div>
-        </div>
+    <div className="space-y-4">
+      <PageHeader
+        eyebrow="CIVICAI · CITIZEN"
+        title={complaint.category || complaint.title}
+        subtitle={`${complaint.complaintId} · ${complaint.severity}`}
+        variant="civic"
+        backTo="/citizen/complaints"
+        backLabel="My cases"
+      />
 
-        {/* Verification Action Buttons */}
-        {isPendingCitizenVerification && (
-          <div className="flex items-center gap-2 pt-1 sm:pt-0">
-            <button
-              onClick={() => setVerifyModalOpen(true)}
-              className="flex-1 sm:flex-none px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 active-press"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Verify & Close</span>
-            </button>
-
-            <button
-              onClick={() => setReopenModalOpen(true)}
-              className="flex-1 sm:flex-none px-4 py-2.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 active-press"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reopen</span>
-            </button>
+      <div className="px-4 sm:px-0 space-y-3 max-w-2xl">
+        {/* Citizen Verification Banner */}
+        {needsVerification && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+              <CheckCircle2 className="w-4 h-4 text-civic-700 flex-shrink-0" />
+              <span>Repair completed — please verify or reopen</span>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setVerifyModalOpen(true)}
+                className="flex-1 py-2.5 bg-civic-700 hover:bg-civic-800 text-white font-bold text-xs rounded-xl"
+              >
+                Confirm & close
+              </button>
+              <button
+                type="button"
+                onClick={() => setReopenModalOpen(true)}
+                className="flex-1 py-2.5 bg-white text-rose-700 border border-rose-300 font-bold text-xs rounded-xl"
+              >
+                Reopen
+              </button>
+            </div>
           </div>
         )}
-      </div>
 
-      {/* Visual Lifecycle Timeline */}
-      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs">
-        <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
-          Closed-Loop Progress Status
-        </h4>
-        <Timeline currentStatus={complaint.status} />
-      </div>
+        {/* Vertical 8-Stage Timeline Card */}
+        <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-2xs">
+          <h2 className="text-sm font-bold text-slate-900">Timeline</h2>
+          <Timeline currentStatus={complaint.status} />
+        </section>
 
-      {/* Awaiting Citizen Verification Banner */}
-      {isPendingCitizenVerification && (
-        <div className="bg-teal-50 border-2 border-teal-300 rounded-2xl p-4 sm:p-5 space-y-3">
-          <div className="flex items-center gap-2 text-teal-900 font-bold text-sm">
-            <CheckCircle2 className="w-5 h-5 text-teal-600 flex-shrink-0" />
-            <span>Remediation Work Finished - Your Confirmation Is Required</span>
+        {/* Officer comment Card */}
+        <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-1 shadow-2xs">
+          <div className="text-xs font-bold text-slate-500">Officer comment</div>
+          <div className="text-sm font-semibold text-slate-900">
+            {latestNote?.notes || complaint.resolutionEvidence?.notes || 'Awaiting officer inspection'}
           </div>
-          <p className="text-xs text-teal-800 leading-relaxed">
-            The assigned municipal engineer has submitted after-repair proof. Under CivicAI's citizen-controlled governance policy, this complaint will only be closed once you inspect the results.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-2 pt-1">
-            <button
-              onClick={() => setVerifyModalOpen(true)}
-              className="px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors text-center"
-            >
-              Confirm Satisfactory & Rate (Close)
-            </button>
-            <button
-              onClick={() => setReopenModalOpen(true)}
-              className="px-4 py-2.5 bg-white text-rose-700 border border-rose-300 hover:bg-rose-50 font-bold text-xs rounded-xl transition-colors text-center"
-            >
-              Issue Not Fixed (Reopen)
-            </button>
+          <div className="text-xs text-slate-500">
+            {complaint.departmentId?.name || 'Roads department'} ·{' '}
+            {latestNote?.createdAt ? formatRelativeAge(latestNote.createdAt) : 'Today'}
           </div>
+        </section>
+
+        {/* Actions matching Screen 13 */}
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            onClick={() => setCommentModalOpen(true)}
+            className="w-full py-3.5 bg-civic-700 hover:bg-civic-800 text-white font-bold text-sm rounded-xl transition-colors active-press"
+          >
+            Add a comment
+          </button>
+          <button
+            type="button"
+            onClick={() => setEvidenceModalOpen(true)}
+            className="w-full py-3 bg-white hover:bg-slate-50 text-civic-800 border border-slate-300 font-bold text-sm rounded-xl transition-colors"
+          >
+            View evidence
+          </button>
         </div>
-      )}
+      </div>
 
-      {/* Grid: Details & Resolution Evidence */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
-        {/* Left Column (8 cols): Problem info, photos, AI copilot */}
-        <div className="lg:col-span-8 space-y-4 sm:space-y-6">
-          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3 sm:space-y-4">
-            <h3 className="text-base sm:text-lg font-bold text-slate-900">{complaint.title}</h3>
-            <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
-              {complaint.description}
-            </p>
-
-            {/* Evidence media */}
-            {complaint.evidence && complaint.evidence.length > 0 && (
-              <div className="pt-2">
-                <span className="text-xs font-bold text-slate-700 block mb-2">Original Evidence:</span>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
-                  {complaint.evidence.map((ev, idx) => (
-                    <div key={idx} className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
-                      {ev.type === 'video' ? (
-                        <video src={ev.url} controls className="w-full h-28 sm:h-32 object-cover" />
-                      ) : (
-                        <img src={ev.url} alt="Evidence" className="w-full h-28 sm:h-32 object-cover" />
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+      {/* Add Comment Dialog */}
+      <ModalDialog
+        open={commentModalOpen}
+        onClose={() => setCommentModalOpen(false)}
+        title="Add a comment"
+        subtitle={`Complaint ${complaint.complaintId}`}
+      >
+        <form onSubmit={handleAddComment} className="space-y-3">
+          <div className="civic-field">
+            <label htmlFor="citizen-comment" className="block text-xs font-bold text-slate-700 mb-1">
+              Comment
+            </label>
+            <textarea
+              id="citizen-comment"
+              rows="3"
+              required
+              autoFocus
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder="Write an update or question for the assigned officer"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300"
+            />
           </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setCommentModalOpen(false)}
+              className="px-4 py-2 text-xs font-bold text-slate-700 border border-slate-300 rounded-xl"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isProcessing}
+              className="px-5 py-2 text-xs font-bold text-white bg-civic-700 hover:bg-civic-800 rounded-xl"
+            >
+              {isProcessing ? 'Posting...' : 'Post comment'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
-          {/* Resolution Evidence Box */}
-          {hasResolutionEvidence && (
-            <div className="bg-white p-5 sm:p-6 rounded-2xl border-2 border-emerald-200 shadow-xs space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-emerald-100">
-                <div className="flex items-center gap-2">
-                  <div className="p-1.5 bg-emerald-600 text-white rounded-lg">
-                    <CheckCircle2 className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900">Officer Resolution Evidence</h4>
-                    <p className="text-[11px] text-slate-500">Submitted by field maintenance unit</p>
-                  </div>
-                </div>
+      {/* View Evidence & History Dialog */}
+      <ModalDialog
+        open={evidenceModalOpen}
+        onClose={() => setEvidenceModalOpen(false)}
+        title="Evidence & details"
+        subtitle={complaint.title}
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1 text-xs">
+          <p className="text-slate-700 leading-relaxed">{complaint.description}</p>
 
-                {complaint.resolutionEvidence?.aiVerification?.advisoryStatus && (
-                  <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-full text-xs font-bold border border-emerald-200">
-                    AI: {complaint.resolutionEvidence.aiVerification.advisoryStatus}
-                  </span>
-                )}
-              </div>
-
-              {complaint.resolutionEvidence.notes && (
-                <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200 italic">
-                  "{complaint.resolutionEvidence.notes}"
-                </p>
-              )}
-
-              {/* Before vs After Visual Comparison */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pt-2">
-                <div className="space-y-1">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase">Before (Citizen Report)</span>
-                  <div className="h-36 sm:h-40 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
-                    <img
-                      src={
-                        complaint.evidence?.[0]?.url ||
-                        'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=400&q=80'
-                      }
-                      alt="Before"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-[11px] font-bold text-emerald-700 uppercase">After (Remediation Done)</span>
-                  <div className="h-36 sm:h-40 rounded-xl overflow-hidden border-2 border-emerald-300 bg-slate-100">
-                    <img
-                      src={
-                        complaint.resolutionEvidence.images?.[0] ||
-                        'https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?auto=format&fit=crop&w=400&q=80'
-                      }
-                      alt="After Repair"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                </div>
+          {complaint.evidence?.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="font-bold text-slate-900">Before repair (Citizen evidence)</div>
+              <div className="grid grid-cols-2 gap-2">
+                {complaint.evidence.map((ev, idx) => (
+                  <img
+                    key={idx}
+                    src={ev.url}
+                    alt="Citizen evidence"
+                    className="w-full h-32 object-cover rounded-xl border border-slate-200"
+                  />
+                ))}
               </div>
             </div>
           )}
 
-          {/* AI Analysis Card */}
-          <AICallout analysis={complaint.aiAnalysis} />
+          {complaint.resolutionEvidence?.images?.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="font-bold text-emerald-800">After repair (Officer proof)</div>
+              <div className="grid grid-cols-2 gap-2">
+                {complaint.resolutionEvidence.images.map((src, idx) => (
+                  <img
+                    key={idx}
+                    src={src}
+                    alt="Resolution evidence"
+                    className="w-full h-32 object-cover rounded-xl border-2 border-emerald-200"
+                  />
+                ))}
+              </div>
+            </div>
+          )}
 
-          {/* Audit History / Activity Stream */}
-          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3 sm:space-y-4">
-            <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              Chronological Audit Trail
-            </h4>
-            <div className="space-y-3">
-              {history.map((h, i) => (
-                <div key={i} className="flex items-start gap-3 text-xs border-b border-slate-100 pb-2.5 last:border-0">
-                  <div className="w-2 h-2 rounded-full bg-civic-500 mt-1.5 flex-shrink-0" />
-                  <div className="space-y-0.5 flex-1">
-                    <div className="font-bold text-slate-800">{h.action}</div>
-                    <div className="text-slate-600">{h.notes}</div>
-                    <div className="text-[10px] text-slate-400">
-                      By: {h.performedBy?.name || 'System'} • {new Date(h.createdAt).toLocaleString()}
-                    </div>
-                  </div>
+          <div className="h-44 rounded-xl overflow-hidden border border-slate-200">
+            <LeafletMap
+              center={[complaint.location?.latitude || 28.4744, complaint.location?.longitude || 77.504]}
+              zoom={14}
+              selectedPosition={[complaint.location?.latitude || 28.4744, complaint.location?.longitude || 77.504]}
+              height="100%"
+            />
+          </div>
+
+          <div className="space-y-2 border-t border-slate-100 pt-3">
+            <div className="font-bold text-slate-900">Activity log</div>
+            {history.map((h, i) => (
+              <div key={i} className="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+                <div className="font-bold text-slate-800">{h.action}</div>
+                <div className="text-slate-600">{h.notes}</div>
+                <div className="text-[10px] text-slate-400 mt-0.5">
+                  {h.performedBy?.name || 'System'} · {new Date(h.createdAt).toLocaleString()}
                 </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </ModalDialog>
+
+      {/* Verify & Close Dialog */}
+      <ModalDialog
+        open={verifyModalOpen}
+        onClose={() => setVerifyModalOpen(false)}
+        title="Verify repair & close"
+        subtitle="Rate the repair work and close this complaint"
+      >
+        <form onSubmit={handleVerifyResolution} className="space-y-3.5">
+          <div>
+            <div className="text-xs font-bold text-slate-700 mb-1.5">Rating</div>
+            <div className="flex items-center gap-1.5">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setRating(star)}
+                  className="p-1"
+                  aria-label={`${star} stars`}
+                >
+                  <Star
+                    className={`w-6 h-6 ${
+                      star <= rating ? 'text-amber-400 fill-amber-400' : 'text-slate-300'
+                    }`}
+                  />
+                </button>
               ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column (4 cols): Meta details & Map */}
-        <div className="lg:col-span-4 space-y-4 sm:space-y-6">
-          {/* Metadata Card */}
-          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3 sm:space-y-4 text-xs">
-            <h4 className="font-bold text-slate-900 border-b border-slate-100 pb-2">Administrative Info</h4>
-
-            <div className="space-y-2">
-              <div>
-                <span className="text-slate-400 block text-[11px]">Category:</span>
-                <span className="font-bold text-slate-800">{complaint.category}</span>
-              </div>
-
-              <div>
-                <span className="text-slate-400 block text-[11px]">Department:</span>
-                <span className="font-bold text-slate-800">
-                  {complaint.departmentId?.name || 'Public Works Department'}
-                </span>
-              </div>
-
-              <div>
-                <span className="text-slate-400 block text-[11px]">Assigned Officer:</span>
-                <span className="font-bold text-slate-800">
-                  {complaint.officerId ? `${complaint.officerId.name} (${complaint.officerId.designation || 'Officer'})` : 'Pending Allocation'}
-                </span>
-              </div>
-
-              <div>
-                <span className="text-slate-400 block text-[11px]">Date Submitted:</span>
-                <span className="font-medium text-slate-700">
-                  {new Date(complaint.createdAt).toLocaleString()}
-                </span>
-              </div>
+              <span className="text-xs font-bold text-slate-700 ml-1">{rating}/5</span>
             </div>
           </div>
 
-          {/* Incident Location Map */}
-          <div className="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-xs space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-              <MapPin className="w-4 h-4 text-civic-600" />
-              <span>Location Coordinates</span>
-            </div>
-            <p className="text-[11px] text-slate-500 line-clamp-1">
-              {complaint.location?.landmark || complaint.location?.address}
-            </p>
-            <div className="rounded-xl overflow-hidden border border-slate-200 h-48 sm:h-56">
-              <LeafletMap
-                center={[complaint.location?.latitude || 28.6139, complaint.location?.longitude || 77.2090]}
-                zoom={14}
-                selectedPosition={[complaint.location?.latitude || 28.6139, complaint.location?.longitude || 77.2090]}
-                height="100%"
-              />
-            </div>
+          <div className="civic-field">
+            <label htmlFor="verify-feedback" className="block text-xs font-bold text-slate-700 mb-1">
+              Feedback (optional)
+            </label>
+            <textarea
+              id="verify-feedback"
+              rows="2"
+              value={feedbackComments}
+              onChange={(e) => setFeedbackComments(e.target.value)}
+              placeholder="Share feedback about the repair"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300"
+            />
           </div>
-        </div>
-      </div>
 
-      {/* Verify & Close Modal */}
-      {verifyModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
-          <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-base sm:text-lg font-bold text-slate-900">Verify Resolution & Close Ticket</h3>
-            <p className="text-xs text-slate-600">
-              Confirm that the municipal remediation work is satisfactory.
-            </p>
-
-            <form onSubmit={handleVerifyResolution} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  How satisfied are you with this repair?
-                </label>
-                <div className="flex items-center gap-2">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => setRating(star)}
-                      className="p-1 active-press transition-transform"
-                    >
-                      <Star
-                        className={`w-6 h-6 ${
-                          star <= rating ? 'text-amber-400 fill-amber-400' : 'text-slate-300'
-                        }`}
-                      />
-                    </button>
-                  ))}
-                  <span className="text-xs font-bold text-slate-700 ml-2">{rating}/5 Stars</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Citizen Comments / Feedback
-                </label>
-                <textarea
-                  rows="3"
-                  value={feedbackComments}
-                  onChange={(e) => setFeedbackComments(e.target.value)}
-                  placeholder="e.g. Promptly cleaned up and asphalt is smooth. Great job!"
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-civic-500"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 pb-safe">
-                <button
-                  type="button"
-                  onClick={() => setVerifyModalOpen(false)}
-                  className="px-4 py-2.5 border border-slate-200 text-slate-700 font-bold text-xs rounded-xl hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isProcessing}
-                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs"
-                >
-                  {isProcessing ? 'Confirming...' : 'Accept & Close Ticket'}
-                </button>
-              </div>
-            </form>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setVerifyModalOpen(false)}
+              className="px-4 py-2 text-xs font-bold border border-slate-300 rounded-xl"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isProcessing}
+              className="px-5 py-2 text-xs font-bold text-white bg-civic-700 hover:bg-civic-800 rounded-xl"
+            >
+              {isProcessing ? 'Closing...' : 'Confirm & close'}
+            </button>
           </div>
-        </div>
-      )}
+        </form>
+      </ModalDialog>
 
-      {/* Reopen Modal */}
-      {reopenModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
-          <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-base sm:text-lg font-bold text-rose-900">Reopen Complaint Ticket</h3>
-            <p className="text-xs text-slate-600">
-              State why the remediation was incomplete or why this problem requires secondary municipal intervention.
-            </p>
-
-            <form onSubmit={handleReopen} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Reason for Reopening
-                </label>
-                <textarea
-                  rows="3"
-                  required
-                  value={reopenReason}
-                  onChange={(e) => setReopenReason(e.target.value)}
-                  placeholder="e.g. The pothole was only filled with loose stones which dispersed immediately, creating an active gravel hazard..."
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-rose-500"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 pb-safe">
-                <button
-                  type="button"
-                  onClick={() => setReopenModalOpen(false)}
-                  className="px-4 py-2.5 border border-slate-200 text-slate-700 font-bold text-xs rounded-xl hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isProcessing}
-                  className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-xs"
-                >
-                  {isProcessing ? 'Submitting...' : 'Reopen Complaint'}
-                </button>
-              </div>
-            </form>
+      {/* Reopen Dialog */}
+      <ModalDialog
+        open={reopenModalOpen}
+        onClose={() => setReopenModalOpen(false)}
+        title="Reopen complaint"
+        subtitle="Tell us what still needs attention"
+      >
+        <form onSubmit={handleReopen} className="space-y-3.5">
+          <div className="civic-field">
+            <label htmlFor="reopen-reason" className="block text-xs font-bold text-slate-700 mb-1">
+              Reason
+            </label>
+            <textarea
+              id="reopen-reason"
+              rows="3"
+              required
+              autoFocus
+              value={reopenReason}
+              onChange={(e) => setReopenReason(e.target.value)}
+              placeholder="Explain why the issue is not resolved"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300"
+            />
           </div>
-        </div>
-      )}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setReopenModalOpen(false)}
+              className="px-4 py-2 text-xs font-bold border border-slate-300 rounded-xl"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isProcessing}
+              className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl"
+            >
+              {isProcessing ? 'Reopening...' : 'Reopen'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 }

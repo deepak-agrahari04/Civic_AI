@@ -2,8 +2,8 @@ import React from 'react';
 
 const severityConfig = {
   LOW: { label: 'Low', bg: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  MEDIUM: { label: 'Medium', bg: 'bg-amber-50 text-amber-700 border-amber-200' },
-  HIGH: { label: 'High', bg: 'bg-orange-50 text-orange-700 border-orange-200 font-medium' },
+  MEDIUM: { label: 'Medium', bg: 'bg-amber-50 text-amber-800 border-amber-200' },
+  HIGH: { label: 'High', bg: 'bg-rose-50 text-rose-700 border-rose-200 font-semibold' },
   CRITICAL: { label: 'Critical', bg: 'bg-rose-100 text-rose-800 border-rose-300 font-bold' },
 };
 
@@ -12,7 +12,7 @@ export default function SeverityBadge({ severity, className = '' }) {
 
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wider border ${config.bg} ${className}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${config.bg} ${className}`}
     >
       {config.label}
     </span>

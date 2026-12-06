@@ -2,9 +2,17 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
+import PageHeader from '../../components/PageHeader';
 import StatusBadge from '../../components/StatusBadge';
-import SeverityBadge from '../../components/SeverityBadge';
-import { Shield, Inbox, UserCheck, Clock, AlertTriangle, ArrowRight, Eye, CheckCircle2, Flame, MapPin } from 'lucide-react';
+import { formatRelativeAge } from '../../utils/dateUtils';
+
+function isOverdue(complaint) {
+  if (['RESOLVED', 'CLOSED', 'CITIZEN_VERIFICATION'].includes(complaint.status)) return false;
+  if (complaint.status === 'ESCALATION_REQUIRED') return true;
+  const slaHours = complaint.departmentId?.slaHoursDefault || 48;
+  const ageHours = (Date.now() - new Date(complaint.createdAt).getTime()) / (1000 * 60 * 60);
+  return ageHours > slaHours;
+}
 
 export default function AuthorityDashboard() {
   const { user } = useAuth();
@@ -12,179 +20,110 @@ export default function AuthorityDashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchComplaints();
+    api
+      .get('/complaints', { params: { limit: 100 } })
+      .then((res) => setComplaints(res.data.data || []))
+      .catch((err) => console.error(err))
+      .finally(() => setLoading(false));
   }, []);
 
-  const fetchComplaints = async () => {
-    try {
-      const res = await api.get('/complaints');
-      setComplaints(res.data.data || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const total = complaints.length;
-  const newUnassigned = complaints.filter((c) => c.status === 'SUBMITTED').length;
-  const inProgress = complaints.filter((c) => c.status === 'IN_PROGRESS').length;
-  const criticalUrgent = complaints.filter((c) => c.severity === 'CRITICAL' || c.status === 'ESCALATION_REQUIRED').length;
-  const completed = complaints.filter((c) => ['RESOLVED', 'CITIZEN_VERIFICATION', 'CLOSED'].includes(c.status)).length;
+  const newCount = complaints.filter((c) => ['SUBMITTED', 'AI_ANALYZED'].includes(c.status)).length;
+  const assignedCount = complaints.filter((c) => ['ASSIGNED', 'ACCEPTED'].includes(c.status)).length;
+  const inProgressCount = complaints.filter((c) => ['IN_PROGRESS', 'REOPENED'].includes(c.status)).length;
+  const resolvedCount = complaints.filter((c) => ['RESOLVED', 'CITIZEN_VERIFICATION', 'CLOSED'].includes(c.status)).length;
+  const overdueCount = complaints.filter((c) => isOverdue(c)).length;
+
+  const highPriority = complaints
+    .filter((c) => !['CLOSED', 'RESOLVED'].includes(c.status))
+    .sort((a, b) => {
+      const aScore = (isOverdue(a) ? 10 : 0) + (a.severity === 'CRITICAL' ? 4 : a.severity === 'HIGH' ? 3 : 1);
+      const bScore = (isOverdue(b) ? 10 : 0) + (b.severity === 'CRITICAL' ? 4 : b.severity === 'HIGH' ? 3 : 1);
+      return bScore - aScore;
+    })
+    .slice(0, 4);
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      {/* Header */}
-      <div className="bg-slate-900 text-white rounded-2xl p-5 sm:p-8 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
-        <div className="space-y-1.5 sm:space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-950/80 text-sky-400 text-xs font-bold border border-sky-800/60">
-            <Shield className="w-3.5 h-3.5" />
-            Field Operations Desk
-          </div>
-          <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight">
-            Authority Command Center
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-400 max-w-xl">
-            Welcome, <strong>{user?.name}</strong> ({user?.designation || 'Inspection Engineer'}). Triage incoming reports, assign field crews, and upload resolution proof.
-          </p>
-        </div>
-
-        <Link
-          to="/authority/complaints"
-          className="px-5 py-3 bg-civic-600 hover:bg-civic-700 text-white font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-2 whitespace-nowrap self-start sm:self-auto"
-        >
-          <Inbox className="w-4 h-4" />
-          <span>Open Triage Queue ({newUnassigned} New)</span>
-        </Link>
-      </div>
-
-      {/* KPI Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">New Reports</div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-blue-600 mt-1">{newUnassigned}</div>
-        </div>
-
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="text-xs font-bold text-amber-600 uppercase tracking-wider">In Progress</div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-amber-700 mt-1">{inProgress}</div>
-        </div>
-
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="text-xs font-bold text-rose-600 uppercase tracking-wider flex items-center gap-1">
-            <Flame className="w-3.5 h-3.5 text-rose-600" />
-            Critical
-          </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-rose-700 mt-1">{criticalUrgent}</div>
-        </div>
-
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="text-xs font-bold text-emerald-600 uppercase tracking-wider">Resolved</div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-1">{completed}</div>
-        </div>
-      </div>
-
-      {/* Priority Action Queue */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900">Priority Triage Queue</h3>
-            <p className="text-xs text-slate-500">Unassigned or escalated complaints needing immediate review</p>
-          </div>
+    <div className="space-y-4">
+      <PageHeader
+        eyebrow="CIVICAI · AUTHORITY"
+        title="Officer dashboard"
+        subtitle={`${user?.department?.name || 'Roads department'} · live data`}
+        variant="authority"
+        rightSlot={
           <Link
-            to="/authority/complaints"
-            className="text-xs font-bold text-civic-600 hover:text-civic-800 flex items-center gap-1"
+            to="/authority/assignments"
+            className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold"
           >
-            Full Queue <ArrowRight className="w-3.5 h-3.5" />
+            Team workload
           </Link>
+        }
+      />
+
+      <div className="px-4 sm:px-0 space-y-4">
+        {/* 2x3 Metric Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {[
+            { label: 'Total', value: total },
+            { label: 'New', value: newCount },
+            { label: 'Assigned', value: assignedCount },
+            { label: 'In progress', value: inProgressCount },
+            { label: 'Resolved', value: resolvedCount },
+            { label: 'Overdue', value: overdueCount, highlight: overdueCount > 0 },
+          ].map((m) => (
+            <div key={m.label} className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-2xs">
+              <div className={`text-xl font-extrabold ${m.highlight ? 'text-rose-700' : 'text-slate-900'}`}>
+                {m.value}
+              </div>
+              <div className="text-xs text-slate-500 mt-0.5">{m.label}</div>
+            </div>
+          ))}
         </div>
 
-        {loading ? (
-          <div className="p-8 text-center text-xs text-slate-400">Loading complaints...</div>
-        ) : (
-          <>
-            {/* Desktop Table */}
-            <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
-                  <tr>
-                    <th className="py-3 px-6">Complaint ID</th>
-                    <th className="py-3 px-6">Category & Title</th>
-                    <th className="py-3 px-6">Location</th>
-                    <th className="py-3 px-6">Severity</th>
-                    <th className="py-3 px-6">Status</th>
-                    <th className="py-3 px-6 text-right">Workbench</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {complaints.slice(0, 6).map((item) => (
-                    <tr key={item._id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3.5 px-6 whitespace-nowrap font-bold text-slate-900">
-                        {item.complaintId}
-                      </td>
-                      <td className="py-3.5 px-6">
-                        <div className="font-semibold text-slate-800 line-clamp-1">{item.title}</div>
-                        <div className="text-[11px] text-slate-400">{item.category}</div>
-                      </td>
-                      <td className="py-3.5 px-6 text-slate-600 line-clamp-1">
-                        {item.location?.landmark || item.location?.address}
-                      </td>
-                      <td className="py-3.5 px-6 whitespace-nowrap">
-                        <SeverityBadge severity={item.severity} />
-                      </td>
-                      <td className="py-3.5 px-6 whitespace-nowrap">
-                        <StatusBadge status={item.status} />
-                      </td>
-                      <td className="py-3.5 px-6 text-right whitespace-nowrap">
-                        <Link
-                          to={`/authority/complaints/${item._id}`}
-                          className="px-3.5 py-1.5 bg-civic-600 hover:bg-civic-700 text-white rounded-lg font-bold text-xs transition-colors inline-flex items-center gap-1 shadow-2xs"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Triage</span>
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+        {/* High priority */}
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900">High priority</h2>
+            <Link to="/authority/assignments" className="text-xs font-semibold text-authority-700 hover:underline">
+              Manage assignments
+            </Link>
+          </div>
 
-            {/* Mobile Cards */}
-            <div className="sm:hidden divide-y divide-slate-100">
-              {complaints.slice(0, 6).map((item) => (
+          {loading ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-400">
+              Loading queue...
+            </div>
+          ) : highPriority.length === 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500">
+              All high-priority cases are resolved.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {highPriority.map((item) => (
                 <Link
                   key={item._id}
                   to={`/authority/complaints/${item._id}`}
-                  className="block p-4 hover:bg-slate-50 active-press transition-colors"
+                  className="bg-white rounded-xl border border-slate-200 p-3.5 flex items-center justify-between gap-3 hover:border-authority-200 active-press"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-black text-slate-900">{item.complaintId}</span>
-                        <SeverityBadge severity={item.severity} />
-                      </div>
-                      <h4 className="font-bold text-sm text-slate-900 leading-snug line-clamp-1">{item.title}</h4>
-                      <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-slate-400 flex-shrink-0" />
-                        <span className="truncate">{item.location?.landmark || item.location?.address}</span>
-                      </div>
-                      <div className="flex items-center gap-2 pt-0.5">
-                        <StatusBadge status={item.status} />
-                        <span className="text-[11px] text-slate-400">• {item.category}</span>
-                      </div>
-                    </div>
-                    <div className="flex-shrink-0 self-center">
-                      <div className="p-2 bg-slate-100 rounded-xl text-slate-700">
-                        <Eye className="w-4 h-4" />
-                      </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="font-bold text-sm text-slate-900 truncate">{item.title}</div>
+                    <div className="text-xs text-slate-500 truncate">
+                      {item.complaintId} · {item.severity.toLowerCase()} severity · {formatRelativeAge(item.createdAt)}
                     </div>
                   </div>
+                  <StatusBadge status={item.status} overdue={isOverdue(item)} />
                 </Link>
               ))}
             </div>
-          </>
-        )}
+          )}
+        </section>
+
+        <Link
+          to="/authority/complaints"
+          className="w-full py-3.5 bg-authority-700 hover:bg-authority-800 text-white font-bold text-sm rounded-xl flex items-center justify-center active-press"
+        >
+          Open queue
+        </Link>
       </div>
     </div>
   );
