@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import PageHeader from '../../components/PageHeader';
 import LeafletMap from '../../components/LeafletMap';
@@ -43,7 +43,7 @@ export default function ReportProblem() {
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
   const [uploadedImageUrl, setUploadedImageUrl] = useState('');
-  const [voiceData, setVoiceData] = useState({ url: '', transcript: '' });
+  const [voiceData, setVoiceData] = useState(null);
   const [rawText, setRawText] = useState('');
 
   // Step 2: Location
@@ -112,7 +112,6 @@ export default function ReportProblem() {
       const formData = new FormData();
       if (imageFile) formData.append('image', imageFile);
       formData.append('text', rawText);
-      formData.append('audioTranscript', voiceData.transcript || '');
       formData.append('location', JSON.stringify({ address, landmark, latitude, longitude }));
 
       const aiRes = await api.post('/ai/analyze', formData, {
@@ -131,19 +130,19 @@ export default function ReportProblem() {
         `${analysis.suggestedCategory || 'Civic Issue'} near ${landmark || address || 'Location'}`
       );
       setFinalDescription(
-        rawText || voiceData.transcript || analysis.generatedSummary || 'Civic issue reported.'
+        rawText || analysis.generatedSummary || 'Civic issue reported.'
       );
 
       const dupRes = await api.post('/ai/duplicate-check', {
         latitude,
         longitude,
         category: analysis.suggestedCategory,
-        description: rawText || voiceData.transcript,
+        description: rawText,
       });
       setDuplicates(dupRes.data.duplicates || []);
     } catch {
-      setFinalCategory('Pothole');
-      setFinalSeverity('HIGH');
+      setFinalCategory('Other');
+      setFinalSeverity('MEDIUM');
       setFinalTitle(`Civic issue near ${landmark || address || 'Location'}`);
       setFinalDescription(rawText || 'Civic problem requiring inspection.');
     } finally {
@@ -171,7 +170,7 @@ export default function ReportProblem() {
           ]
         : [];
 
-      const res = await api.post('/complaints', {
+      const report = {
         title: finalTitle || `${finalCategory} near ${landmark || address}`,
         category: finalCategory,
         description: finalDescription || rawText || 'Civic issue reported via CivicAI.',
@@ -182,8 +181,16 @@ export default function ReportProblem() {
         severity: finalSeverity,
         aiAnalysis,
         evidence,
-        voiceRecording: voiceData,
-      });
+      };
+      let payload = report;
+      if (voiceData) {
+        payload = new FormData();
+        payload.append('report', JSON.stringify(report));
+        payload.append('voice', voiceData, 'recording');
+      }
+      const res = await api.post('/complaints', payload, voiceData ? {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      } : undefined);
 
       navigate(`/citizen/complaints/${res.data.data._id}`);
     } catch (err) {
@@ -270,11 +277,9 @@ export default function ReportProblem() {
             </div>
 
             <VoiceRecorder
-              onAudioRecorded={(data) => {
-                setVoiceData(data);
-                if (data.transcript && !rawText) setRawText(data.transcript);
-              }}
-              onClear={() => setVoiceData({ url: '', transcript: '' })}
+              recording={voiceData}
+              onAudioRecorded={setVoiceData}
+              onClear={() => setVoiceData(null)}
             />
 
             <div className="civic-field">
@@ -293,6 +298,7 @@ export default function ReportProblem() {
 
             <button
               type="button"
+              disabled={Boolean(voiceData && !rawText.trim())}
               onClick={() => setCurrentStep(2)}
               className="w-full py-3 bg-civic-700 hover:bg-civic-800 text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 active-press"
             >
@@ -394,7 +400,7 @@ export default function ReportProblem() {
                 <div className="bg-white rounded-xl border border-slate-200 p-3.5 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-slate-900">
-                      {imageFile ? 'Photo added' : voiceData.url ? 'Voice added' : 'Text note added'}
+                      {imageFile ? 'Photo added' : voiceData ? 'Voice added' : 'Text note added'}
                     </div>
                     <div className="text-xs text-slate-500 truncate">
                       {imageFile?.name || address}
@@ -448,13 +454,7 @@ export default function ReportProblem() {
                   <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 flex items-center justify-between gap-2">
                     <span>
                       Related complaint {closestDuplicate.formattedDistance || 'nearby'} ({closestDuplicate.complaintId}).{' '}
-                      <Link
-                        to={`/citizen/complaints/${closestDuplicate._id}`}
-                        className="font-bold underline"
-                      >
-                        View it
-                      </Link>{' '}
-                      or continue.
+                      You can continue with your report.
                     </span>
                   </div>
                 ) : (

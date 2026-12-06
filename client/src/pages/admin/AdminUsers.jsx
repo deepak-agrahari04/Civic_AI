@@ -315,10 +315,11 @@ export default function AdminUsers() {
               autoComplete="new-password"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder="Default: Civic@123"
+              required
+              placeholder="Enter a temporary password"
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
             />
-            <p className="error-msg">Password must be at least 6 characters if entered.</p>
+            <p className="error-msg">Password must be at least 6 characters.</p>
           </div>
 
           <div className="flex items-center gap-2 pt-2">

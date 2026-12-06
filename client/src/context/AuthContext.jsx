@@ -53,17 +53,6 @@ export const AuthProvider = ({ children }) => {
     return receivedUser;
   };
 
-  const quickLogin = async (role) => {
-    const credentials = {
-      citizen: { email: 'citizen@civicai.org', password: 'Civic@123' },
-      officer: { email: 'officer@civicai.org', password: 'Civic@123' },
-      admin: { email: 'admin@civicai.org', password: 'Civic@123' },
-    };
-
-    const target = credentials[role] || credentials.citizen;
-    return await login(target.email, target.password);
-  };
-
   const updateUserState = (updatedUser) => {
     setUser(updatedUser);
     localStorage.setItem('civicai_user', JSON.stringify(updatedUser));
@@ -77,7 +66,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, quickLogin, updateUserState, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, updateUserState, logout }}>
       {children}
     </AuthContext.Provider>
   );

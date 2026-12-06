@@ -8,6 +8,24 @@ const User = require('../models/User');
 const { govtService } = require('../services/governmentIntegrationService');
 const { verifyResolution } = require('../services/aiService');
 
+function complaintScope(user, assignedOnly = false) {
+  if (user.role === 'citizen') return { citizenId: user._id };
+  if (user.role === 'admin') return {};
+  const assigned = { officerId: user._id };
+  if (assignedOnly || !user.authority) return assigned;
+  return { $or: [assigned, { authorityId: user.authority }] };
+}
+
+exports.loadComplaint = async (req, res, next, id) => {
+  try {
+    req.complaint = await Complaint.findOne({ _id: id, ...complaintScope(req.user) });
+    if (!req.complaint) return res.status(404).json({ success: false, message: 'Complaint not found' });
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
+
 // Helper to generate human-readable Complaint ID e.g. CIV-2026-001245
 function generateComplaintId() {
   const year = new Date().getFullYear();
@@ -20,6 +38,15 @@ function generateComplaintId() {
 // @access  Private (Citizen)
 exports.createComplaint = async (req, res, next) => {
   try {
+    let report = req.body;
+    if (req.is('multipart/form-data')) {
+      try {
+        report = JSON.parse(req.body.report);
+        if (!report || typeof report !== 'object' || Array.isArray(report)) throw new Error();
+      } catch {
+        return res.status(400).json({ success: false, message: 'Invalid complaint data.' });
+      }
+    }
     const {
       title,
       category,
@@ -32,8 +59,7 @@ exports.createComplaint = async (req, res, next) => {
       severity,
       aiAnalysis,
       evidence,
-      voiceRecording,
-    } = req.body;
+    } = report;
 
     const lat = parseFloat(latitude) || 28.6139;
     const lng = parseFloat(longitude) || 77.2090;
@@ -83,7 +109,8 @@ exports.createComplaint = async (req, res, next) => {
         city: city || 'Metro City',
       },
       evidence: evidence || [],
-      voiceRecording: voiceRecording || { url: '', transcript: '' },
+      voiceAudio: req.file?.buffer,
+      voiceRecording: { mimeType: req.file?.mimetype },
       severity: severity || 'MEDIUM',
       aiAnalysis: aiAnalysis || {},
       authorityId,
@@ -124,8 +151,19 @@ exports.createComplaint = async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      data: complaint,
+      data: { ...complaint.toObject(), voiceAudio: undefined },
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.getVoiceRecording = async (req, res, next) => {
+  try {
+    const record = await Complaint.findOne({ _id: req.complaint._id, ...complaintScope(req.user) })
+      .select('+voiceAudio voiceRecording.mimeType');
+    if (!record?.voiceAudio) return res.sendStatus(404);
+    res.set('Cache-Control', 'private, no-store').type(record.voiceRecording.mimeType).send(record.voiceAudio);
   } catch (err) {
     next(err);
   }
@@ -149,18 +187,7 @@ exports.getComplaints = async (req, res, next) => {
       order = 'desc',
     } = req.query;
 
-    const andConditions = [];
-
-    // Role-based filtering
-    if (req.user.role === 'citizen') {
-      andConditions.push({ citizenId: req.user._id });
-    } else if (req.user.role === 'officer') {
-      if (req.query.scope === 'assigned_to_me') {
-        andConditions.push({ officerId: req.user._id });
-      } else if (req.user.authority) {
-        andConditions.push({ $or: [{ authorityId: req.user.authority }, { officerId: req.user._id }] });
-      }
-    }
+    const andConditions = [complaintScope(req.user, req.query.scope === 'assigned_to_me')];
 
     if (status && status !== 'all') {
       andConditions.push({ status });
@@ -230,21 +257,14 @@ exports.getComplaints = async (req, res, next) => {
 // @access  Private
 exports.getComplaintById = async (req, res, next) => {
   try {
-    const complaint = await Complaint.findById(req.params.id)
-      .populate('citizenId', 'name email phone avatar')
-      .populate('officerId', 'name email designation phone badgeId')
-      .populate('departmentId', 'name code slaHoursDefault')
-      .populate('authorityId', 'name code city contactEmail contactPhone')
-      .populate('resolutionEvidence.resolvedBy', 'name designation');
+    const complaint = await req.complaint.populate([
+      { path: 'citizenId', select: 'name email phone avatar' },
+      { path: 'officerId', select: 'name email designation phone badgeId' },
+      { path: 'departmentId', select: 'name code slaHoursDefault' },
+      { path: 'authorityId', select: 'name code city contactEmail contactPhone' },
+      { path: 'resolutionEvidence.resolvedBy', select: 'name designation' },
+    ]);
 
-    if (!complaint) {
-      return res.status(404).json({ success: false, message: 'Complaint not found' });
-    }
-
-    // Role check: Citizen can only view their own complaint
-    if (req.user.role === 'citizen' && complaint.citizenId?._id.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ success: false, message: 'Not authorized to view this complaint' });
-    }
 
     const history = await ComplaintHistory.find({ complaintId: complaint._id })
       .populate('performedBy', 'name role designation')
@@ -265,14 +285,15 @@ exports.getComplaintById = async (req, res, next) => {
 // @access  Private
 exports.updateComplaint = async (req, res, next) => {
   try {
-    let complaint = await Complaint.findById(req.params.id);
-    if (!complaint) {
-      return res.status(404).json({ success: false, message: 'Complaint not found' });
-    }
+    const complaint = req.complaint;
 
-    // Allow updates
-    const updates = req.body;
-    complaint = await Complaint.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
+    const allowed = req.user.role === 'citizen' ? ['title', 'description'] : ['title', 'description', 'severity'];
+    const fields = Object.keys(req.body || {});
+    if (!fields.length || fields.some(field => !allowed.includes(field) || typeof req.body[field] !== 'string')) {
+      return res.status(400).json({ success: false, message: 'Unsupported complaint update.' });
+    }
+    complaint.set(req.body);
+    await complaint.save();
 
     res.json({ success: true, data: complaint });
   } catch (err) {
@@ -286,13 +307,18 @@ exports.updateComplaint = async (req, res, next) => {
 exports.assignOfficer = async (req, res, next) => {
   try {
     const { officerId, notes } = req.body;
-    const complaint = await Complaint.findById(req.params.id);
+    const complaint = req.complaint;
 
-    if (!complaint) {
-      return res.status(404).json({ success: false, message: 'Complaint not found' });
+    const officerFilter = { _id: officerId, role: 'officer', isActive: { $ne: false } };
+    if (req.user.role === 'officer') {
+      if (String(req.user._id) !== String(officerId)) {
+        if (!req.user.authority || !req.user.authority.equals(complaint.authorityId)) {
+          return res.status(403).json({ success: false, message: 'Assignment outside your authority.' });
+        }
+        officerFilter.authority = req.user.authority;
+      }
     }
-
-    const officer = await User.findById(officerId);
+    const officer = await User.findOne(officerFilter);
     if (!officer) {
       return res.status(404).json({ success: false, message: 'Officer not found' });
     }
@@ -351,13 +377,12 @@ exports.assignOfficer = async (req, res, next) => {
 exports.updateStatus = async (req, res, next) => {
   try {
     const { status, notes } = req.body;
-    const complaint = await Complaint.findById(req.params.id);
-
-    if (!complaint) {
-      return res.status(404).json({ success: false, message: 'Complaint not found' });
-    }
+    const complaint = req.complaint;
 
     const prevStatus = complaint.status;
+    if (!['ACCEPTED', 'IN_PROGRESS', 'ESCALATION_REQUIRED'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Unsupported work status.' });
+    }
     complaint.status = status;
 
     if (status === 'IN_PROGRESS' && !complaint.workStartedAt) {
@@ -408,10 +433,7 @@ exports.updateStatus = async (req, res, next) => {
 // @access  Private
 exports.uploadEvidence = async (req, res, next) => {
   try {
-    const complaint = await Complaint.findById(req.params.id);
-    if (!complaint) {
-      return res.status(404).json({ success: false, message: 'Complaint not found' });
-    }
+    const complaint = req.complaint;
 
     if (!req.file && (!req.files || req.files.length === 0)) {
       return res.status(400).json({ success: false, message: 'No file uploaded' });
@@ -444,11 +466,7 @@ exports.uploadEvidence = async (req, res, next) => {
 exports.resolveComplaint = async (req, res, next) => {
   try {
     const { notes, images } = req.body;
-    const complaint = await Complaint.findById(req.params.id);
-
-    if (!complaint) {
-      return res.status(404).json({ success: false, message: 'Complaint not found' });
-    }
+    const complaint = req.complaint;
 
     // AI Resolution Verification Advisory
     const beforeImages = complaint.evidence.filter((e) => e.type === 'image').map((e) => e.url);
@@ -509,17 +527,16 @@ exports.resolveComplaint = async (req, res, next) => {
 exports.reopenComplaint = async (req, res, next) => {
   try {
     const { reason } = req.body;
-    const complaint = await Complaint.findById(req.params.id);
-
-    if (!complaint) {
-      return res.status(404).json({ success: false, message: 'Complaint not found' });
-    }
+    const complaint = req.complaint;
 
     if (complaint.citizenId.toString() !== req.user._id.toString()) {
       return res.status(403).json({ success: false, message: 'Only the reporting citizen can reopen this complaint' });
     }
 
     const prevStatus = complaint.status;
+    if (!['CITIZEN_VERIFICATION', 'RESOLVED'].includes(prevStatus)) {
+      return res.status(409).json({ success: false, message: 'This complaint is not awaiting verification.' });
+    }
     complaint.status = 'REOPENED';
     complaint.citizenFeedback = {
       isSatisfied: false,
@@ -567,17 +584,16 @@ exports.reopenComplaint = async (req, res, next) => {
 exports.verifyResolution = async (req, res, next) => {
   try {
     const { rating, comments } = req.body;
-    const complaint = await Complaint.findById(req.params.id);
-
-    if (!complaint) {
-      return res.status(404).json({ success: false, message: 'Complaint not found' });
-    }
+    const complaint = req.complaint;
 
     if (complaint.citizenId.toString() !== req.user._id.toString()) {
       return res.status(403).json({ success: false, message: 'Only reporting citizen can verify resolution' });
     }
 
     const prevStatus = complaint.status;
+    if (!['CITIZEN_VERIFICATION', 'RESOLVED'].includes(prevStatus)) {
+      return res.status(409).json({ success: false, message: 'This complaint is not awaiting verification.' });
+    }
     complaint.status = 'CLOSED';
     complaint.closedAt = new Date();
     complaint.citizenFeedback = {
@@ -631,10 +647,7 @@ exports.addComment = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Comment message is required.' });
     }
 
-    const complaint = await Complaint.findById(req.params.id);
-    if (!complaint) {
-      return res.status(404).json({ success: false, message: 'Complaint not found' });
-    }
+    const complaint = req.complaint;
 
     if (req.user.role === 'citizen' && complaint.citizenId.toString() !== req.user._id.toString()) {
       return res.status(403).json({ success: false, message: 'Not authorized to comment on this complaint' });
@@ -696,6 +709,7 @@ exports.trackComplaintPublic = async (req, res, next) => {
     }
 
     const complaint = await Complaint.findOne({ complaintId: code })
+      .select('complaintId severity status departmentId createdAt updatedAt')
       .populate('departmentId', 'name code')
       .lean();
 
@@ -703,8 +717,10 @@ exports.trackComplaintPublic = async (req, res, next) => {
       return res.status(404).json({ success: false, message: `No complaint found matching "${code}".` });
     }
 
-    const history = await ComplaintHistory.find({ complaintId: complaint._id })
-      .select('action newStatus notes createdAt')
+    const history = await ComplaintHistory.find({
+      complaintId: complaint._id,
+      action: { $in: ['SUBMITTED', 'ASSIGNED', 'STATUS_UPDATE', 'RESOLUTION_SUBMITTED', 'REOPENED', 'CLOSED'] },
+    }).select('newStatus createdAt -_id')
       .sort({ createdAt: 1 })
       .lean();
 
@@ -712,13 +728,9 @@ exports.trackComplaintPublic = async (req, res, next) => {
       success: true,
       data: {
         complaintId: complaint.complaintId,
-        title: complaint.title,
-        category: complaint.category,
         severity: complaint.severity,
         status: complaint.status,
         department: complaint.departmentId?.name || 'Municipal Department',
-        city: complaint.location?.city || 'Metro City',
-        landmark: complaint.location?.landmark || complaint.location?.address || '',
         createdAt: complaint.createdAt,
         updatedAt: complaint.updatedAt,
         history,

@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
+// Deny the retired shared demo password, including for previously seeded accounts.
+const retiredPasswordDigest = 'cc325fc2546f963c9d5f78073f55504cbe104af4e33f4def22d02a073e18c192';
+const isRetiredPassword = (password) =>
+  require('node:crypto').createHash('sha256').update(password).digest('hex') === retiredPasswordDigest;
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -21,6 +26,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Please provide a password'],
       minlength: 6,
+      validate: { validator: value => !isRetiredPassword(value), message: 'Choose a different password.' },
       select: false,
     },
 
@@ -110,6 +116,7 @@ userSchema.pre('save', async function (next) {
 
 // Compare entered password with hashed password
 userSchema.methods.matchPassword = async function (enteredPassword) {
+  if (isRetiredPassword(enteredPassword)) return false;
   return await bcrypt.compare(enteredPassword, this.password);
 };
 

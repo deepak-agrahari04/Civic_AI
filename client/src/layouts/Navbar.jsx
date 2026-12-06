@@ -1,15 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { ShieldCheck, Bell, LogOut, ArrowRightLeft, Menu, X, Settings, Train } from 'lucide-react';
+import { ShieldCheck, Bell, LogOut, Menu, X, Settings, Train } from 'lucide-react';
 import api from '../services/api';
 
 export default function Navbar() {
-  const { user, logout, quickLogin } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [unreadCount, setUnreadCount] = useState(0);
-  const [isSwitching, setIsSwitching] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -41,21 +40,6 @@ export default function Navbar() {
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, []);
-
-  const handleRoleSwitch = async (targetRole) => {
-    setIsSwitching(true);
-    try {
-      await quickLogin(targetRole);
-      if (targetRole === 'citizen') navigate('/citizen/dashboard');
-      else if (targetRole === 'officer') navigate('/authority/dashboard');
-      else if (targetRole === 'admin') navigate('/admin/dashboard');
-    } catch (e) {
-      console.error('Role switch failed:', e);
-    } finally {
-      setIsSwitching(false);
-      setMobileMenuOpen(false);
-    }
-  };
 
   const handleLogout = () => {
     logout();
@@ -109,29 +93,6 @@ export default function Navbar() {
               })}
             </div>
           )}
-
-          {/* Desktop Quick Demo Role Switcher */}
-          <div className="hidden lg:flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-[11px]">
-            <span className="text-slate-500 px-1.5 flex items-center gap-1 font-medium">
-              <ArrowRightLeft className="w-3 h-3 text-slate-400" />
-              Demo:
-            </span>
-            {['citizen', 'officer', 'admin'].map((role) => (
-              <button
-                key={role}
-                type="button"
-                onClick={() => handleRoleSwitch(role)}
-                disabled={isSwitching}
-                className={`px-2.5 py-1 rounded-lg font-semibold transition-all capitalize ${
-                  user?.role === role
-                    ? 'bg-white text-civic-700 shadow-2xs border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                }`}
-              >
-                {role}
-              </button>
-            ))}
-          </div>
 
           {/* Right Utilities */}
           <div className="hidden sm:flex items-center gap-1.5">
@@ -275,28 +236,6 @@ export default function Navbar() {
               </Link>
             </div>
 
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1">
-                <ArrowRightLeft className="w-3 h-3" /> Demo Switch
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {['citizen', 'officer', 'admin'].map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => handleRoleSwitch(role)}
-                    disabled={isSwitching}
-                    className={`py-2 rounded-lg text-xs font-bold capitalize ${
-                      user?.role === role
-                        ? 'bg-civic-700 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    {role}
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
         </div>
       )}

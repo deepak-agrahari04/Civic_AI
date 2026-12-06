@@ -1,3 +1,4 @@
+import ComplaintVoiceNote from '../../components/ComplaintVoiceNote';
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../../services/api';
@@ -198,6 +199,7 @@ export default function AuthorityComplaintDetail() {
           </div>
         </section>
 
+        {complaint.voiceRecording?.mimeType && <ComplaintVoiceNote complaintId={complaint._id} />}
         {/* Evidence Card */}
         <section className="space-y-2">
           <h2 className="text-sm font-bold text-slate-900">Evidence</h2>

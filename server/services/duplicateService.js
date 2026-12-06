@@ -108,8 +108,6 @@ async function findPotentialDuplicates({ latitude, longitude, category, descript
       if (normalizedScore >= 35) {
         matched.push({
           complaintId: item.complaintId,
-          _id: item._id,
-          title: item.title,
           category: item.category,
           status: item.status,
           severity: item.severity,
@@ -117,8 +115,6 @@ async function findPotentialDuplicates({ latitude, longitude, category, descript
           distanceMeters: distance,
           formattedDistance: distance < 1000 ? `${distance}m away` : `${(distance / 1000).toFixed(1)}km away`,
           similarityScore: normalizedScore,
-          address: item.location?.address || 'Near selected spot',
-          thumbnail: item.evidence?.[0]?.url || '',
         });
       }
     }

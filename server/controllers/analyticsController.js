@@ -55,7 +55,7 @@ exports.getAnalytics = async (req, res, next) => {
       createdAt: { $exists: true },
     }).select('createdAt resolvedAt');
 
-    let avgHours = 28;
+    let avgHours = null;
     if (resolvedList.length > 0) {
       const sum = resolvedList.reduce((acc, cur) => {
         const diff = (new Date(cur.resolvedAt) - new Date(cur.createdAt)) / (1000 * 60 * 60);
@@ -69,24 +69,28 @@ exports.getAnalytics = async (req, res, next) => {
       'citizenFeedback.rating': { $exists: true, $gt: 0 },
     }).select('citizenFeedback.rating');
 
-    let avgRating = 4.6;
+    let avgRating = null;
     if (ratedComplaints.length > 0) {
       const rSum = ratedComplaints.reduce((acc, c) => acc + c.citizenFeedback.rating, 0);
       avgRating = Number((rSum / ratedComplaints.length).toFixed(1));
     }
 
-    // Monthly trends (last 6 months mock/aggregated)
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const currentMonth = new Date().getMonth();
-    const monthlyTrends = [];
-    for (let i = 5; i >= 0; i--) {
-      const mIdx = (currentMonth - i + 12) % 12;
-      monthlyTrends.push({
-        month: monthNames[mIdx],
-        reported: Math.floor(15 + Math.random() * 25) + (i === 0 ? totalComplaints : 0),
-        resolved: Math.floor(12 + Math.random() * 20) + (i === 0 ? resolvedComplaints : 0),
-      });
-    }
+    const today = new Date();
+    const firstMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 5, 1));
+    const countByMonth = (field) => Complaint.aggregate([
+      { $match: { [field]: { $gte: firstMonth, $lte: today } } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$' + field } }, count: { $sum: 1 } } },
+    ]);
+    const [reported, resolved] = await Promise.all([countByMonth('createdAt'), countByMonth('resolvedAt')]);
+    const monthlyTrends = Array.from({ length: 6 }, (_, offset) => {
+      const month = new Date(Date.UTC(firstMonth.getUTCFullYear(), firstMonth.getUTCMonth() + offset, 1));
+      const key = month.toISOString().slice(0, 7);
+      return {
+        month: month.toLocaleDateString('en', { month: 'short', timeZone: 'UTC' }),
+        reported: reported.find(row => row._id === key)?.count ?? 0,
+        resolved: resolved.find(row => row._id === key)?.count ?? 0,
+      };
+    });
 
     const totalUsers = await User.countDocuments();
     const totalAuthorities = await (require('../models/Authority').countDocuments());
@@ -119,7 +123,7 @@ exports.getAnalytics = async (req, res, next) => {
         if (hrs <= 48) withinSla++;
       }
     }
-    const slaCompliancePct = resolvedList.length > 0 ? Math.round((withinSla / resolvedList.length) * 100) : 86;
+    const slaCompliancePct = resolvedList.length > 0 ? Math.round((withinSla / resolvedList.length) * 100) : null;
 
     // Average resolution days by department
     const depts = await Department.find().select('name code').lean();
@@ -135,12 +139,12 @@ exports.getAnalytics = async (req, res, next) => {
     ]);
     const deptAvgMap = {};
     for (const row of deptResolvedAgg) {
-      deptAvgMap[row._id.toString()] = Number(Math.max(0.5, row.avgDays).toFixed(1));
+      deptAvgMap[row._id.toString()] = Number(Math.max(0, row.avgDays).toFixed(1));
     }
     const avgResolutionByDepartment = depts.map((d) => ({
       name: d.name,
       code: d.code,
-      days: deptAvgMap[d._id.toString()] ?? Number((avgHours / 24).toFixed(1)),
+      days: deptAvgMap[d._id.toString()] ?? null,
     }));
 
     res.json({
@@ -153,7 +157,7 @@ exports.getAnalytics = async (req, res, next) => {
         escalatedComplaints,
         possibleDuplicatesCount,
         avgResolutionHours: avgHours,
-        avgResolutionDays: Number((avgHours / 24).toFixed(1)),
+        avgResolutionDays: avgHours === null ? null : Number((avgHours / 24).toFixed(1)),
         slaCompliancePct,
         avgCitizenRating: avgRating,
         totalOfficers: await User.countDocuments({ role: 'officer' }),

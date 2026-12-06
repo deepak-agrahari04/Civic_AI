@@ -10,9 +10,11 @@ const Notification = require('../models/Notification');
 
 const seedDB = async () => {
   try {
+    const seedPassword = process.env.SEED_PASSWORD;
+    if (!seedPassword || seedPassword.length < 12) throw new Error('Set SEED_PASSWORD to at least 12 characters before seeding.');
     const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/civic_ai';
     await mongoose.connect(mongoUri);
-    console.log(`[CivicAI Seed] Connected to MongoDB: ${mongoUri}`);
+    console.log('[CivicAI Seed] Connected to MongoDB');
 
     // Clear existing collections
     await User.deleteMany({});
@@ -128,7 +130,7 @@ const seedDB = async () => {
     const citizen = await User.create({
       name: 'Aditi Sharma',
       email: 'citizen@civicai.org',
-      password: 'Civic@123',
+      password: seedPassword,
       role: 'citizen',
       phone: '+91-9876543210',
     });
@@ -136,7 +138,7 @@ const seedDB = async () => {
     const citizen2 = await User.create({
       name: 'Rahul Verma',
       email: 'citizen2@civicai.org',
-      password: 'Civic@123',
+      password: seedPassword,
       role: 'citizen',
       phone: '+91-9876543211',
     });
@@ -144,7 +146,7 @@ const seedDB = async () => {
     const officer = await User.create({
       name: 'Inspector Rajesh Kumar',
       email: 'officer@civicai.org',
-      password: 'Civic@123',
+      password: seedPassword,
       role: 'officer',
       department: pwd._id,
       authority: gmmc._id,
@@ -156,7 +158,7 @@ const seedDB = async () => {
     const officerSanitation = await User.create({
       name: 'Officer Priya Nair',
       email: 'officer2@civicai.org',
-      password: 'Civic@123',
+      password: seedPassword,
       role: 'officer',
       department: swm._id,
       authority: gmmc._id,
@@ -168,13 +170,13 @@ const seedDB = async () => {
     const admin = await User.create({
       name: 'Municipal Commissioner Vikram Mehta',
       email: 'admin@civicai.org',
-      password: 'Civic@123',
+      password: seedPassword,
       role: 'admin',
       designation: 'Chief Administrative Officer',
       phone: '+91-9999900000',
     });
 
-    console.log('[CivicAI Seed] Demo users created: citizen@civicai.org, officer@civicai.org, admin@civicai.org (PW: Civic@123)');
+    console.log('[CivicAI Seed] Demo users created.');
 
     // 5. Create Sample Complaints with realistic coordinates (Central Metro area)
     const baseLat = 28.6139;

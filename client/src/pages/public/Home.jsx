@@ -159,9 +159,8 @@ export default function Home() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="text-xs font-bold text-civic-700">{trackResult.complaintId}</div>
-                <div className="text-sm font-bold text-slate-900">{trackResult.title}</div>
                 <div className="text-xs text-slate-500">
-                  {trackResult.department} · {trackResult.landmark || trackResult.city}
+                  {trackResult.department}
                 </div>
               </div>
               <StatusBadge status={trackResult.status} />

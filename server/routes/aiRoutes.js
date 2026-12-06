@@ -6,10 +6,11 @@ const {
   generateComplaintDraft,
   verifyResolutionEvidence,
 } = require('../controllers/aiController');
+const { protect } = require('../middleware/authMiddleware');
 const upload = require('../middleware/uploadMiddleware');
 
 router.post('/analyze', upload.single('image'), analyzeEvidence);
-router.post('/duplicate-check', checkDuplicates);
+router.post('/duplicate-check', protect, checkDuplicates);
 router.post('/generate-complaint', generateComplaintDraft);
 router.post('/verify-resolution', verifyResolutionEvidence);
 

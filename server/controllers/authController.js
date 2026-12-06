@@ -4,7 +4,7 @@ const User = require('../models/User');
 const { sendEmail } = require('../services/emailService');
 
 const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET || 'civicai_super_secret_jwt_key_2026_dev_secure', {
+  return jwt.sign({ id }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   });
 };
@@ -14,23 +14,19 @@ const generateToken = (id) => {
 // @access  Public
 exports.register = async (req, res, next) => {
   try {
-    const { name, email, password, role, phone, designation } = req.body;
+    const { name, email, password, phone } = req.body;
 
     const userExists = await User.findOne({ email });
     if (userExists) {
       return res.status(400).json({ success: false, message: 'User with this email already exists' });
     }
 
-    // Default to citizen unless admin or valid role specified
-    const assignedRole = ['citizen', 'officer'].includes(role) ? role : 'citizen';
-
     const user = await User.create({
       name,
       email,
       password,
-      role: assignedRole,
+      role: 'citizen',
       phone: phone || '',
-      designation: designation || '',
       city: req.body.city || 'Greater Noida',
     });
 

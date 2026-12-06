@@ -16,9 +16,9 @@ const protect = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'civicai_super_secret_jwt_key_2026_dev_secure');
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.user = await User.findById(decoded.id).select('-password');
-    if (!req.user) {
+    if (!req.user || req.user.isActive === false) {
       return res.status(401).json({ success: false, message: 'User not found with this token' });
     }
     next();

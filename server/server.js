@@ -8,6 +8,10 @@ const connectDB = require('./config/db');
 const { errorHandler } = require('./middleware/errorMiddleware');
 const ContactMessage = require('./models/ContactMessage');
 
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  throw new Error('Set JWT_SECRET to a random secret of at least 32 characters.');
+}
+
 // Connect to MongoDB
 connectDB();
 

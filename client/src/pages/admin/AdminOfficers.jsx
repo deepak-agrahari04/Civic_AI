@@ -307,7 +307,8 @@ export default function AdminOfficers() {
               autoComplete="new-password"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder="Default: Civic@123"
+              required
+              placeholder="Enter a temporary password"
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
             />
           </div>

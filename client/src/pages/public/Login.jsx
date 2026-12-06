@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import PageHeader from '../../components/PageHeader';
-import { Eye, EyeOff, AlertCircle, Users, UserCheck, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle } from 'lucide-react';
 
 export default function Login() {
-  const { login, quickLogin } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -29,19 +29,6 @@ export default function Login() {
       navigateByRole(loggedInUser.role);
     } catch (err) {
       setError(err.response?.data?.message || 'Sign in failed. Please check your credentials.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickLogin = async (role) => {
-    setError('');
-    setLoading(true);
-    try {
-      const loggedInUser = await quickLogin(role);
-      navigateByRole(loggedInUser.role);
-    } catch (err) {
-      setError('Demo login failed: ' + (err.response?.data?.message || err.message));
     } finally {
       setLoading(false);
     }
@@ -143,41 +130,6 @@ export default function Login() {
           </div>
         </div>
 
-        {/* 1-Click Demo Sign-In */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Quick Demo Access
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => handleQuickLogin('citizen')}
-              disabled={loading}
-              className="p-2.5 rounded-xl border border-slate-200 hover:border-civic-500 hover:bg-civic-50 text-center transition-colors"
-            >
-              <Users className="w-4 h-4 text-civic-700 mx-auto mb-1" />
-              <div className="text-xs font-bold text-slate-800">Citizen</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickLogin('officer')}
-              disabled={loading}
-              className="p-2.5 rounded-xl border border-slate-200 hover:border-authority-600 hover:bg-authority-50 text-center transition-colors"
-            >
-              <UserCheck className="w-4 h-4 text-authority-700 mx-auto mb-1" />
-              <div className="text-xs font-bold text-slate-800">Officer</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickLogin('admin')}
-              disabled={loading}
-              className="p-2.5 rounded-xl border border-slate-200 hover:border-slate-500 hover:bg-slate-100 text-center transition-colors"
-            >
-              <ShieldCheck className="w-4 h-4 text-admin-700 mx-auto mb-1" />
-              <div className="text-xs font-bold text-slate-800">Admin</div>
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );

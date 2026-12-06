@@ -25,7 +25,7 @@ export default function AuthorityAnalytics() {
       <PageHeader
         eyebrow="CIVICAI · AUTHORITY"
         title="Analytics"
-        subtitle="Last 30 days · live data"
+        subtitle="Complaint and resolution statistics"
         variant="authority"
       />
 
@@ -34,13 +34,13 @@ export default function AuthorityAnalytics() {
         <div className="grid grid-cols-2 gap-2.5">
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
             <div className="text-2xl font-extrabold text-slate-900">
-              {kpis.avgResolutionDays ?? 1.2} d
+              {kpis.avgResolutionDays == null ? 'No data yet' : kpis.avgResolutionDays + ' d'}
             </div>
             <div className="text-xs text-slate-500 mt-0.5">Avg. resolution</div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
             <div className="text-2xl font-extrabold text-slate-900">
-              {kpis.slaCompliancePct ?? 86}%
+              {kpis.slaCompliancePct == null ? 'No data yet' : kpis.slaCompliancePct + '%'}
             </div>
             <div className="text-xs text-slate-500 mt-0.5">Within SLA</div>
           </div>

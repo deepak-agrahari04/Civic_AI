@@ -31,7 +31,12 @@ exports.getUsers = async (req, res, next) => {
 // @access  Private (Officer, Admin)
 exports.getOfficers = async (req, res, next) => {
   try {
-    const officers = await User.find({ role: 'officer' })
+    const filter = { role: 'officer' };
+    if (req.user.role === 'officer') {
+      if (req.user.authority) filter.authority = req.user.authority;
+      else filter._id = req.user._id;
+    }
+    const officers = await User.find(filter)
       .select('name email phone designation badgeId department authority isActive onDuty city')
       .populate('department', 'name code')
       .populate('authority', 'name code')
@@ -64,8 +69,8 @@ exports.getOfficers = async (req, res, next) => {
 exports.createUser = async (req, res, next) => {
   try {
     const { name, email, password, role, phone, city, department, authority, designation, badgeId, onDuty } = req.body;
-    if (!name || !email) {
-      return res.status(400).json({ success: false, message: 'Name and email are required.' });
+    if (!name || !email || typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ success: false, message: 'Provide a name, email and password of at least 6 characters.' });
     }
     const exists = await User.findOne({ email: email.toLowerCase() });
     if (exists) {
@@ -74,7 +79,7 @@ exports.createUser = async (req, res, next) => {
     const created = await User.create({
       name: name.trim(),
       email: email.trim().toLowerCase(),
-      password: password || 'Civic@123',
+      password,
       role: ['citizen', 'officer', 'admin'].includes(role) ? role : 'citizen',
       phone: phone || '',
       city: city || 'Greater Noida',

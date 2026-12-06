@@ -126,7 +126,7 @@ async function getHotspotAnalytics(filters = {}) {
     return acc + Math.max(0, hours);
   }, 0);
 
-  const avgResolutionHours = resolved.length > 0 ? Math.round(totalResolutionHours / resolved.length) : 36;
+  const avgResolutionHours = resolved.length > 0 ? Math.round(totalResolutionHours / resolved.length) : null;
 
   // 3. Category Distribution
   const categoryCounts = {};

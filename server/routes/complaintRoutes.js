@@ -1,6 +1,19 @@
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
+const voiceUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024, fieldSize: 25 * 1024 * 1024, files: 1, fields: 1 },
+  fileFilter: (req, file, cb) => {
+    if (!/^audio\/(webm|mp4|ogg)(;|$)/i.test(file.mimetype)) {
+      return cb(Object.assign(new Error('Unsupported recording format'), { statusCode: 400 }));
+    }
+    cb(null, true);
+  },
+});
 const {
+  loadComplaint,
+  getVoiceRecording,
   createComplaint,
   getComplaints,
   getComplaintById,
@@ -22,15 +35,17 @@ router.get('/track/:complaintId', trackComplaintPublic);
 
 // All remaining complaint endpoints require authentication
 router.use(protect);
+router.param('id', loadComplaint);
 
 router.route('/')
-  .post(createComplaint)
+  .post(voiceUpload.single('voice'), createComplaint)
   .get(getComplaints);
 
 router.route('/:id')
   .get(getComplaintById)
   .patch(updateComplaint);
 
+router.get('/:id/voice', getVoiceRecording);
 router.post('/:id/assign', authorize('officer', 'admin'), assignOfficer);
 router.post('/:id/status', authorize('officer', 'admin'), updateStatus);
 router.post('/:id/evidence', upload.array('evidence', 5), uploadEvidence);

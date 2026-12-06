@@ -125,7 +125,7 @@ export default function AdminHotspots() {
                 <p className="text-xs text-slate-500">
                   Overall average:{' '}
                   <strong className="text-slate-900">
-                    {analytics?.kpis?.avgResolutionDays ?? 0} days
+                    {analytics?.kpis?.avgResolutionDays == null ? 'No data yet' : analytics.kpis.avgResolutionDays + ' days'}
                   </strong>
                 </p>
               ) : (
@@ -138,7 +138,7 @@ export default function AdminHotspots() {
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-medium text-slate-700 truncate">{dept.name}</span>
                           <span className="font-bold text-slate-900 ml-2 whitespace-nowrap">
-                            {days} d
+                            {dept.days == null ? 'No data yet' : days + ' d'}
                           </span>
                         </div>
                         <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">

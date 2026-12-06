@@ -4,6 +4,14 @@ const errorHandler = (err, req, res, next) => {
 
   console.error('[CivicAI Error]:', err);
 
+  if (err.name === 'VersionError') {
+    return res.status(409).json({ success: false, message: 'Complaint changed. Refresh and retry.' });
+  }
+
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ success: false, message: 'The uploaded file is too large.' });
+  }
+
   // Mongoose bad ObjectId
   if (err.name === 'CastError') {
     const message = `Resource not found with id ${err.value}`;

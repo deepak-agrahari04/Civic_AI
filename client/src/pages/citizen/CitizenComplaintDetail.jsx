@@ -1,3 +1,4 @@
+import ComplaintVoiceNote from '../../components/ComplaintVoiceNote';
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../../services/api';
@@ -246,6 +247,7 @@ export default function CitizenComplaintDetail() {
         <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1 text-xs">
           <p className="text-slate-700 leading-relaxed">{complaint.description}</p>
 
+        {complaint.voiceRecording?.mimeType && <ComplaintVoiceNote complaintId={complaint._id} />}
           {complaint.evidence?.length > 0 && (
             <div className="space-y-1.5">
               <div className="font-bold text-slate-900">Before repair (Citizen evidence)</div>

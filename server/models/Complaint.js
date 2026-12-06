@@ -62,7 +62,9 @@ const complaintSchema = new mongoose.Schema(
       city: { type: String, default: 'Metro City' },
     },
     evidence: [evidenceItemSchema],
+    voiceAudio: { type: Buffer, select: false },
     voiceRecording: {
+      mimeType: String,
       url: { type: String, default: '' },
       transcript: { type: String, default: '' },
     },
@@ -159,6 +161,7 @@ const complaintSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+    optimisticConcurrency: true,
   }
 );
 
