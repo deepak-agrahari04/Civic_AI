@@ -7,6 +7,8 @@ const path = require('path');
 const connectDB = require('./config/db');
 const { errorHandler } = require('./middleware/errorMiddleware');
 const ContactMessage = require('./models/ContactMessage');
+const mongoose = require('mongoose');
+const { serveEvidence } = require('./services/evidenceStorage');
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   throw new Error('Set JWT_SECRET to a random secret of at least 32 characters.');
@@ -16,17 +18,24 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 connectDB();
 
 const app = express();
+if (process.env.RENDER === 'true') app.set('trust proxy', 1);
 
 // Security and utility middleware
 app.use(
   helmet({
+    contentSecurityPolicy: {
+      directives: {
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        mediaSrc: ["'self'", 'blob:'],
+      },
+    },
     crossOriginResourcePolicy: false, // Allow loading uploaded images in frontend
   })
 );
 
 app.use(
   cors({
-    origin: 'http://localhost:5173',
+    origin: process.env.CLIENT_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173',
     credentials: true,
   })
 );
@@ -39,10 +48,12 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 // Serve uploaded files statically
+if (process.env.UPLOAD_STORAGE === 'gridfs') app.get('/uploads/:filename', serveEvidence);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Health check
 app.get('/api/health', (req, res) => {
+  if (mongoose.connection.readyState !== 1) return res.status(503).json({ status: 'DATABASE_UNAVAILABLE' });
   res.json({
     status: 'HEALTHY',
     service: 'CivicAI API Service',
@@ -74,6 +85,15 @@ app.post('/api/contact', async (req, res, next) => {
     next(err);
   }
 });
+
+if (process.env.NODE_ENV === 'production') {
+  const clientDist = path.resolve(__dirname, '../client/dist');
+  app.use(express.static(clientDist));
+  app.get('*', (req, res, next) => {
+    if (/^\/(api|uploads|assets)(\/|$)/.test(req.path) || !req.accepts('html') || path.extname(req.path)) return next();
+    res.sendFile(path.join(clientDist, 'index.html'));
+  });
+}
 
 // Error handling middleware
 app.use(errorHandler);

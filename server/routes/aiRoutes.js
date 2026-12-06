@@ -8,8 +8,9 @@ const {
 } = require('../controllers/aiController');
 const { protect } = require('../middleware/authMiddleware');
 const upload = require('../middleware/uploadMiddleware');
+const { persistEvidence } = require('../services/evidenceStorage');
 
-router.post('/analyze', upload.single('image'), analyzeEvidence);
+router.post('/analyze', protect, upload.single('image'), persistEvidence, analyzeEvidence);
 router.post('/duplicate-check', protect, checkDuplicates);
 router.post('/generate-complaint', generateComplaintDraft);
 router.post('/verify-resolution', verifyResolutionEvidence);

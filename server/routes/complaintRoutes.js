@@ -29,6 +29,7 @@ const {
 } = require('../controllers/complaintController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const upload = require('../middleware/uploadMiddleware');
+const { persistEvidence } = require('../services/evidenceStorage');
 
 // Public safe lookup by CIV complaint code (no auth required, no PII)
 router.get('/track/:complaintId', trackComplaintPublic);
@@ -48,7 +49,7 @@ router.route('/:id')
 router.get('/:id/voice', getVoiceRecording);
 router.post('/:id/assign', authorize('officer', 'admin'), assignOfficer);
 router.post('/:id/status', authorize('officer', 'admin'), updateStatus);
-router.post('/:id/evidence', upload.array('evidence', 5), uploadEvidence);
+router.post('/:id/evidence', upload.array('evidence', 5), persistEvidence, uploadEvidence);
 router.post('/:id/resolve', authorize('officer', 'admin'), resolveComplaint);
 router.post('/:id/reopen', reopenComplaint);
 router.post('/:id/verify', verifyResolution);
